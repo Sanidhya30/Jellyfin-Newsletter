@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Jellyfin.Plugin.Newsletters.Configuration;
 using Jellyfin.Plugin.Newsletters.Featured;
@@ -13,9 +14,7 @@ using Jellyfin.Plugin.Newsletters.Shared.Database;
 using Jellyfin.Plugin.Newsletters.Shared.Entities;
 using MediaBrowser.Controller.Library;
 using Newtonsoft.Json;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace Jellyfin.Plugin.Newsletters.Clients;
 
@@ -29,6 +28,27 @@ public class ClientBuilder(Logger loggerInstance,
     // Preview posters are requested smaller than the ones actually sent, since a preview only has to
     // show the layout.
     private const int PreviewImageWidth = 300;
+
+    // The plugin uses the server's SkiaSharp instead of shipping its own. Jellyfin keeps running without
+    // Skia when its native library is missing, so check once that it can actually be used here.
+    private static readonly Lazy<bool> SkiaAvailable = new(() =>
+    {
+        try
+        {
+            ProbeSkia();
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    });
+
+    // Set when the server's SkiaSharp turns out not to match the version the plugin was built against.
+    private static volatile bool skiaIncompatible;
+
+    // Makes sure the "Skia unavailable" warning is logged once rather than for every poster.
+    private static volatile bool skiaUnavailableLogged;
 
     private IReadOnlyList<JsonFileObj>? featuredEntries;
 
@@ -434,31 +454,42 @@ public class ClientBuilder(Logger loggerInstance,
             return (null, contentId, false);
         }
 
+        // Without Skia, callers fall back to the poster URL.
+        if (skiaIncompatible || !SkiaAvailable.Value)
+        {
+            if (!skiaUnavailableLogged)
+            {
+                skiaUnavailableLogged = true;
+                Logger.Warn("SkiaSharp cannot be used on this server; poster images will be sent as URLs instead of attachments.");
+            }
+
+            return (null, contentId, false);
+        }
+
         int attempt = 0;
-        MemoryStream? resizedStream = null;
-        
+
         // Sometimes we're getting I/O exceptions when trying to load images, so we retry a few times
         Logger.Debug($"Attempting to resize image: {imagePath}, Target Width: {targetWidth}, JPEG Quality: {jpegQuality}");
         while (attempt < maxRetries)
         {
             try
             {
-                using (var image = Image.Load(imagePath))
+                MemoryStream? resizedStream = ResizeWithSkia(imagePath, targetWidth, jpegQuality, out string? failure);
+                if (resizedStream is null)
                 {
-                    int targetHeight = image.Height * targetWidth / image.Width;
-
-                    image.Mutate(x => x.Resize(new ResizeOptions
-                    {
-                        Mode = ResizeMode.Max,
-                        Size = new Size(targetWidth, targetHeight)
-                    }));
-
-                    resizedStream = new MemoryStream();
-                    image.Save(resizedStream, new JpegEncoder { Quality = jpegQuality });
-                    resizedStream.Position = 0;
-
-                    return (resizedStream, contentId, true);
+                    // The file was read but could not be turned into a poster; another attempt won't change that.
+                    Logger.Warn($"Could not resize image {imagePath}: {failure}");
+                    return (null, contentId, false);
                 }
+
+                return (resizedStream, contentId, true);
+            }
+            catch (Exception ex) when (IsSkiaLoadFailure(ex))
+            {
+                // The server's SkiaSharp lacks something this build calls. Retrying won't help, so stop using Skia.
+                skiaIncompatible = true;
+                Logger.Error($"The server's SkiaSharp does not match the version this plugin was built against ({ex.GetType().Name}: {ex.Message}). Poster images will be sent as URLs until the plugin is updated.");
+                return (null, contentId, false);
             }
             catch (Exception ex)
             {
@@ -475,6 +506,83 @@ public class ClientBuilder(Logger loggerInstance,
         Logger.Error($"Failed to process image for {imagePath} after {maxRetries} attempts.");
         return (null, contentId, false);
     }
+
+    /// <summary>
+    /// Touches SkiaSharp's managed and native parts, the same check Jellyfin makes before using Skia.
+    /// Kept out of line so a missing SkiaSharp fails inside the caller's try rather than when the caller is compiled.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ProbeSkia() => SKPMColor.PreMultiply(SKColors.Black);
+
+    /// <summary>
+    /// Decodes, resizes and JPEG-encodes an image with SkiaSharp.
+    /// Every SkiaSharp call lives here, out of line, so that a server whose SkiaSharp lacks one of them fails
+    /// inside <see cref="ResizeImage"/>'s try instead of breaking whichever client asked for the poster.
+    /// </summary>
+    /// <param name="imagePath">The file path of the image to resize.</param>
+    /// <param name="targetWidth">The target width for the resized image.</param>
+    /// <param name="jpegQuality">The JPEG quality for the output image.</param>
+    /// <param name="failure">Why the image could not be resized, when the result is null.</param>
+    /// <returns>The resized JPEG, positioned at its start, or null if the image could not be resized.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static MemoryStream? ResizeWithSkia(string imagePath, int targetWidth, int jpegQuality, out string? failure)
+    {
+        // Open the file ourselves: then I/O errors throw and reach the retry loop,
+        // where SKBitmap.Decode(path) would only return null.
+        using var file = File.OpenRead(imagePath);
+        using var source = SKBitmap.Decode(file);
+        if (source is null)
+        {
+            failure = "unsupported or corrupt image format";
+            return null;
+        }
+
+        int targetHeight = Math.Max(1, source.Height * targetWidth / source.Width);
+
+        // Linear filtering for shrinking, cubic for enlarging (the same choice Jellyfin makes)
+        var sampling = source.Width > targetWidth
+            ? new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)
+            : new SKSamplingOptions(SKCubicResampler.Mitchell);
+
+        using var resized = source.Resize(new SKImageInfo(targetWidth, targetHeight), sampling);
+        if (resized is null)
+        {
+            failure = "resizing failed";
+            return null;
+        }
+
+        var resizedStream = new MemoryStream();
+        if (!resized.Encode(resizedStream, SKEncodedImageFormat.Jpeg, jpegQuality))
+        {
+            resizedStream.Dispose();
+            failure = "JPEG encoding failed";
+            return null;
+        }
+
+        resizedStream.Position = 0;
+        failure = null;
+        return resizedStream;
+    }
+
+    /// <summary>
+    /// Tells whether an exception means the server's SkiaSharp is missing or does not match this build,
+    /// as opposed to a problem with the image file itself.
+    /// </summary>
+    /// <param name="ex">The exception thrown while resizing.</param>
+    /// <returns>True if SkiaSharp itself could not be loaded or lacks something this build calls.</returns>
+    private static bool IsSkiaLoadFailure(Exception ex) => ex switch
+    {
+        // Includes MissingMethodException, DllNotFoundException and EntryPointNotFoundException
+        MissingMemberException or TypeLoadException or TypeInitializationException => true,
+
+        // A missing image file is also a FileNotFoundException, so only count the SkiaSharp assembly
+        FileNotFoundException notFound => IsSkiaAssembly(notFound.FileName),
+        FileLoadException loadFailure => IsSkiaAssembly(loadFailure.FileName),
+        _ => false
+    };
+
+    private static bool IsSkiaAssembly(string? fileName) =>
+        fileName?.StartsWith("SkiaSharp", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>
     /// Resolves what a preview should show for an item's poster.
