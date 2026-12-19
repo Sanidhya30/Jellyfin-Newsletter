@@ -269,6 +269,11 @@ Manifest is up and running! You can now import the manifest in Jellyfin and this
 - The address recipients will see on emails as the sender
   - Defaults to JellyfinNewsletter@donotreply.com
 
+### From Name
+
+- The name recipients will see as the sender, e.g. `Jellyfin`
+  - Leave empty to show the From Address instead
+
 ### Subject
 
 - The subject of the email
