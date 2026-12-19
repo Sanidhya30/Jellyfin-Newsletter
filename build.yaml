@@ -12,7 +12,6 @@ owner: "Sanidhya30"
 artifacts:
   - "Jellyfin.Plugin.Newsletters.dll"
   - "SQLitePCL.pretty.dll"
-  - "SixLabors.ImageSharp.dll"
   - "MailKit.dll"
   - "MimeKit.dll"
   - "BouncyCastle.Cryptography.dll"

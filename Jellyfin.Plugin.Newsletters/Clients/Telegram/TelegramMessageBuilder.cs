@@ -125,6 +125,12 @@ public class TelegramMessageBuilder(
                         {
                             // Upload as multipart file
                             (resizedImageStream, uniqueImageName, var success) = ResizeImage(item.PosterPath);
+
+                            // Resize failed (for example no usable SkiaSharp): fall back to the poster URL
+                            if (!success)
+                            {
+                                imageUrl = item.ImageURL;
+                            }
                         }
                     }
                     else
