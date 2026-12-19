@@ -9,6 +9,7 @@ using Jellyfin.Plugin.Newsletters.Configuration;
 using Jellyfin.Plugin.Newsletters.Integrations;
 using Jellyfin.Plugin.Newsletters.Shared.Database;
 using Jellyfin.Plugin.Newsletters.Shared.Entities;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MediaBrowser.Common.Api;
@@ -73,6 +74,7 @@ public class SmtpMailer(IServerApplicationHost appHost,
             int portNumber = emailConfig.SMTPPort;
             bool enableSSL = emailConfig.EnableSsl;
             string emailFromAddress = emailConfig.FromAddr;
+            string emailFromName = string.IsNullOrWhiteSpace(emailConfig.FromName) ? emailFromAddress : emailConfig.FromName.Trim();
             string username = emailConfig.SMTPUser;
             string password = emailConfig.SMTPPass;
             string emailToAddress = emailConfig.VisibleToAddr;
@@ -122,7 +124,7 @@ public class SmtpMailer(IServerApplicationHost appHost,
             builtString = hb.ReplaceBodyPlaceholders(HtmlBuilder.ReplaceBodyWithBuiltString(body, builtString), emailConfig, isTest: true);
 
             var mail = new MimeMessage();
-            mail.From.Add(new MailboxAddress(emailFromAddress, emailFromAddress));
+            mail.From.Add(new MailboxAddress(emailFromName, emailFromAddress));
             mail.Subject = subject;
 
             if (!string.IsNullOrWhiteSpace(emailToAddress))
@@ -241,6 +243,7 @@ public class SmtpMailer(IServerApplicationHost appHost,
             int portNumber = emailConfig.SMTPPort;
             bool enableSSL = emailConfig.EnableSsl;
             string emailFromAddress = emailConfig.FromAddr;
+            string emailFromName = string.IsNullOrWhiteSpace(emailConfig.FromName) ? emailFromAddress : emailConfig.FromName.Trim();
             string username = emailConfig.SMTPUser;
             string password = emailConfig.SMTPPass;
             string emailToAddress = emailConfig.VisibleToAddr;
@@ -300,7 +303,7 @@ public class SmtpMailer(IServerApplicationHost appHost,
                         HtmlBuilder.ReplaceBodyWithBuiltString(body, builtString), emailConfig);
 
                     var mail = new MimeMessage();
-                    mail.From.Add(new MailboxAddress(emailFromAddress, emailFromAddress));
+                    mail.From.Add(new MailboxAddress(emailFromName, emailFromAddress));
 
                     if (!string.IsNullOrWhiteSpace(emailToAddress))
                     {

@@ -13,8 +13,7 @@ artifacts:
   - "Jellyfin.Plugin.Newsletters.dll"
   - "SQLitePCL.pretty.dll"
   - "MailKit.dll"
-  - "MimeKit.dll"
-  - "BouncyCastle.Cryptography.dll"
+  - "MimeKit.Core.dll"
 changelog: |
   - Feature: Added Exclude all and Restore all buttons to each section of the queue, to clear or bring back a whole section in one click.
   - Feature: Renamed the Preview tab to Queue, so it is not confused with the per-client Preview button.

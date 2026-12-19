@@ -1441,6 +1441,7 @@
                     VisibleToAddr: '',
                     ToAddr: '',
                     FromAddr: 'JellyfinNewsletter@donotreply.com',
+                    FromName: 'Jellyfin',
                     Subject: 'Jellyfin Newsletter',
                     NewsletterTitle: 'Jellyfin Newsletter',
                     Body: '',
@@ -1512,6 +1513,7 @@
                 config.VisibleToAddr = document.getElementById('email-to-' + id).value;
                 config.ToAddr = document.getElementById('email-bcc-' + id).value;
                 config.FromAddr = document.getElementById('email-from-' + id).value;
+                config.FromName = document.getElementById('email-from-name-' + id).value;
                 config.Subject = document.getElementById('email-subject-' + id).value;
                 config.NewsletterTitle = document.getElementById('email-title-' + id).value;
                 config.Body = document.getElementById('email-body-' + id).value;
@@ -1625,6 +1627,11 @@
                     html += '    <div class="inputContainer">';
                     html += '      <label class="inputLabel inputLabelUnfocused">From Address:</label>';
                     html += '      <input id="email-from-' + config.Id + '" type="text" is="emby-input" value="' + (config.FromAddr || '') + '" onchange="updateEmailConfigFromUI(\'' + config.Id + '\')" />';
+                    html += '    </div>';
+                    html += '    <div class="inputContainer">';
+                    html += '      <label class="inputLabel inputLabelUnfocused">From Name:</label>';
+                    html += '      <input id="email-from-name-' + config.Id + '" type="text" is="emby-input" value="' + escapeHtml(config.FromName) + '" onchange="updateEmailConfigFromUI(\'' + config.Id + '\')" />';
+                    html += '      <div class="fieldDescription">The name recipients will see as the sender. Leave empty to show the From Address instead.</div>';
                     html += '    </div>';
                     html += '    <div class="inputContainer">';
                     html += '      <label class="inputLabel inputLabelUnfocused">Subject:</label>';
