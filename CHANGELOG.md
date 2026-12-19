@@ -1,3 +1,28 @@
+# 2.2.0.0
+
+- **Feature**: Added **Exclude all** and **Restore all** buttons to each section (Added, Updated, Removed) of the queue, so a whole section can be left out of or brought back into the next newsletter in one click
+- **Feature**: Renamed the Preview tab to **Queue** so it is not confused with the per-client Preview button, and renamed its "Removed" filter to "Excluded"
+- **Bug Fix**: When a queued item is re-identified in Jellyfin, its metadata update now looks the poster up again from the item's new provider IDs instead of keeping the poster of the old match. The Matrix client also re-uploads a local poster that Jellyfin replaced in place, rather than reusing the cached upload of the old image
+- **Maintenance**: Updated MailKit from 4.18.1 to 4.18.2 and SixLabors.ImageSharp from 4.1.2 to 4.1.3
+
+# 2.1.0.0
+
+- **Feature**: Added a Preview button to every Email, Discord, Telegram and Matrix configuration that renders what the next newsletter would look like for that client, side by side with the configuration. Nothing is sent, saved or uploaded, unsaved changes are included in the preview, and local poster attachments are shown through the server's own image endpoint
+- **Maintenance**: Updated MailKit from 4.18.0 to 4.18.1
+
+# 2.0.0.0
+
+- **Breaking**: Now requires Jellyfin 12.0 or newer and is built against .NET 10. Jellyfin 10.11 and older are no longer supported and will not be offered this update; 1.9.0.0 remains the last release for them
+- **Feature**: Libraries whose Jellyfin content type is "Mixed Movies and TV Shows" can now be selected in a client's library selection. They are listed under both TV Series and Movies, marked `(Mixed)`, so each media type can be included independently. Previously such libraries appeared in neither list and their content was silently left out of every newsletter
+- **Feature**: Reworked the Preview tab with instant remove and restore, All/Will be sent/Removed filtering, and summary counts based on titles rather than individual episode files
+- **Maintenance**: Updated MailKit from 4.17.0 to 4.18.0 and SixLabors.ImageSharp from 4.1.1 to 4.1.2
+
+# 1.9.0.0
+
+- **Feature**: Added library count tags for HTML clients (`{MovieCount}`, `{SeriesCount}`, `{EpisodeCount}`, `{ItemCount}`), along with `{prev*}` tags for the counts at the previous newsletter and signed `{new*}` tags for the change since then
+- **Feature**: Added a library stats block to the Classic and Modern templates showing current counts and their change since the last newsletter
+- **Feature**: Added a configurable newsletter title for the Email and Matrix clients, exposed as the `{NewsletterTitle}` tag in the Body template
+
 # 1.8.0.0
 
 - **Feature**: Added a Preview tab that lists everything queued for the next newsletter, with the ability to exclude and restore individual entries before it is sent

@@ -113,7 +113,9 @@ public class TelegramMessageBuilder(
 
                 if (telegramConfig.ThumbnailEnabled)
                 {
-                    if (Config.PosterType == "attachment")
+                    // A preview keeps the URL branch: the attachment branch ignores a failed resize
+                    // and would leave the message with no image at all.
+                    if (telegramConfig.PosterType == "attachment" && !PreviewMode)
                     {
                         if (item.EventType == "upcoming")
                         {
@@ -123,6 +125,12 @@ public class TelegramMessageBuilder(
                         {
                             // Upload as multipart file
                             (resizedImageStream, uniqueImageName, var success) = ResizeImage(item.PosterPath);
+
+                            // Resize failed (for example no usable SkiaSharp): fall back to the poster URL
+                            if (!success)
+                            {
+                                imageUrl = item.ImageURL;
+                            }
                         }
                     }
                     else

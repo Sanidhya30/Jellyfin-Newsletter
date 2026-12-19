@@ -17,7 +17,8 @@ This repository is a maintained fork of the [Jellyfin Newsletter Plugin](https:/
 * Event-Based item detection and notifications (Add/Update/Delete)
 * Per-library selection for series and movies per client
 * Radarr & Sonarr Integration for Upcoming Media
-* Newsletter Preview to review and curate the queue before it is sent
+* Newsletter Queue to review and curate what will be sent, with per-section Exclude all / Restore all
+* Per-client rendered preview of the next newsletter, without sending it
 * Featured section to pin hand-picked titles to the top of the newsletter
 * Multiple Bug Fixes, Enhancements and much more!!!
 
@@ -27,7 +28,7 @@ This plugin uses event-driven notifications with scheduled processing. When libr
 
 Additionally, the plugin integrates with **Radarr** and **Sonarr** to include upcoming media in your newsletters, giving users a preview of what's coming soon to your server.
 
-Before a newsletter goes out you can review the queue on the **Preview** tab and drop anything you do not want to announce, and pin hand-picked titles to the top of the issue from the **Featured** tab.
+Before a newsletter goes out you can review the queue on the **Queue** tab and drop anything you do not want to announce, and pin hand-picked titles to the top of the issue from the **Featured** tab.
 
 # Screenshots
 
@@ -160,6 +161,8 @@ Testing and Frequency can be managed through your Dashboard > Scheduled Tasks
 
 # Installation
 
+> **Requires Jellyfin 12.0 or newer.** From version 2.0.0.0 the plugin is built against .NET 10 to match Jellyfin 12. On Jellyfin 10.11 or older the catalog will keep offering 1.9.0.0, which is the last release for those servers.
+
 Manifest is up and running! You can now import the manifest in Jellyfin and this plugin will appear in the Catalog!
 
 - Go to "Plugins" on your "Dashboard"
@@ -183,11 +186,6 @@ Manifest is up and running! You can now import the manifest in Jellyfin and this
 ### Community Rating Decimal Places
 
 - Configure the number of decimal places to display for community ratings in newsletters (0-4 places, default: 1)
-
-### Poster Type
-
-* TMDB Poster - Uses image URLs from TheMovieDB (default, smallest emails).
-* Local Poster Images - Embeds local poster images directly in the email/discord embed (larger messages).
 
 ### Radarr / Sonarr Configuration
 
@@ -216,15 +214,22 @@ Manifest is up and running! You can now import the manifest in Jellyfin and this
 </details>
 
 <details>
-<summary>Preview</summary>
+<summary>Queue & Preview</summary>
 
-> ***The "Preview" tab shows everything currently queued for the next newsletter, so you can review and curate it before it is sent.***
+> ***The "Queue" tab shows everything currently queued for the next newsletter, so you can review and curate it before it is sent.***
 
 - Entries are grouped by event section (**Added**, **Updated**, **Removed**) and, within each section, by library. Series entries are summarised by season/episode.
-- Removing an entry excludes it from **every** client. Excluded entries stay listed and can be restored at any time until the newsletter is sent.
+- Excluding an entry leaves it out for **every** client. Excluded entries stay listed and can be restored at any time until the newsletter is sent.
+- Each section has **Exclude all** and **Restore all** buttons to change the whole section at once, for example after a server migration re-queues your entire library.
 - Changes take effect immediately &mdash; you do **not** need to press Save.
 - Upcoming items from Radarr/Sonarr are fetched live when the newsletter is built, so they are not listed here.
 - Use the "Refresh" button to reload the queue.
+
+### Client Preview
+
+- Every Email, Discord, Telegram and Matrix configuration has a **Preview** button that renders the next newsletter for that client in a pane beside the configuration (below it on narrow screens).
+- Nothing is sent, saved or uploaded, and unsaved changes on the configuration are included, so you can try template or event changes before pressing Save.
+- Email and chat apps may strip or change some CSS, so the real message can look slightly different, and posters are shown smaller than the ones actually sent.
 
 </details>
 
@@ -268,6 +273,12 @@ Manifest is up and running! You can now import the manifest in Jellyfin and this
 
 - The subject of the email
 
+### Newsletter Title
+
+- The heading shown at the top of the newsletter body
+  - Defaults to `Jellyfin Newsletter`
+  - Also available as the `{NewsletterTitle}` tag in the Body HTML
+
 ### Smtp Server Address
 
 - The email server address you want to use.
@@ -308,6 +319,16 @@ Manifest is up and running! You can now import the manifest in Jellyfin and this
 ### Max Items Per Section
 
 - Limit how many items are shown in each section of the newsletter (for example, "Added to Movies"). Items beyond the limit are left out of the newsletter entirely (they are not sent, just skipped), and a small "…" note is shown at the end of the section. Set to 0 to show all items (default).
+
+### Poster Type
+
+- How posters are included in this client's newsletters:
+  - **TMDB Poster** - Links to poster images on TheMovieDB (default, smallest messages).
+  - **Local Poster Images** - Sends the poster files from your Jellyfin server (larger messages).
+
+### Maximum Email Size
+
+- Only shown when **Poster Type** is **Local Poster Images**. The largest email your provider accepts, in MB. Newsletters are split into several emails to stay under it. Set this slightly below your provider's limit (default: 15 MB).
 
 ### Newsletter Template Category
 
@@ -376,6 +397,12 @@ You can select between different email templates:
 
 - Limit how many items are shown in each section of the newsletter (for example, "Added to Movies"). Items beyond the limit are left out of the newsletter entirely (they are not sent, just skipped). Set to 0 to show all items (default).
 
+### Poster Type
+
+- How posters are included in this client's newsletters:
+  - **TMDB Poster** - Links to poster images on TheMovieDB (default, smallest messages).
+  - **Local Poster Images** - Sends the poster files from your Jellyfin server (larger messages).
+
 ### Fields & Color selection
 
 - Select the fields that you want as part of your embed.
@@ -413,6 +440,12 @@ You can select between different email templates:
 
 - Limit how many items are shown in each section of the newsletter (for example, "Added to Movies"). Items beyond the limit are left out of the newsletter entirely (they are not sent, just skipped). Set to 0 to show all items (default).
 
+### Poster Type
+
+- How posters are included in this client's newsletters:
+  - **TMDB Poster** - Links to poster images on TheMovieDB (default, smallest messages).
+  - **Local Poster Images** - Sends the poster files from your Jellyfin server (larger messages).
+
 ### Fields selection
 
 - Select the fields that you want as part of your message.
@@ -435,6 +468,12 @@ You can select between different email templates:
 
 - The Room ID where newsletters will be sent (e.g., `!roomid:matrix.org`). You can find this in your Matrix client's room settings. **Supports multiple Room IDs**: You can enter multiple Room IDs separated by commas `,`.
 
+### Newsletter Title
+
+- The heading shown at the top of the newsletter body
+  - Defaults to `Jellyfin Newsletter`
+  - Also available as the `{NewsletterTitle}` tag in the Body HTML
+
 ### Test Message
 
 - Use the "Test" button to send a test message and verify your Matrix configuration before saving.
@@ -455,6 +494,12 @@ You can select between different email templates:
 ### Max Items Per Section
 
 - Limit how many items are shown in each section of the newsletter (for example, "Added to Movies"). Items beyond the limit are skipped and a small "…" note is shown at the end of the section. Set to 0 to show all items (default).
+
+### Poster Type
+
+- How posters are included in this client's newsletters:
+  - **TMDB Poster** - Links to poster images on TheMovieDB (default, smallest messages).
+  - **Local Poster Images** - Sends the poster files from your Jellyfin server (larger messages).
 
 ### Newsletter Template Category
 
@@ -533,8 +578,55 @@ Some of these may not interest that average user (if anyone), but I figured I wo
 ```
 </details>
 
+<details>
+<summary><b>Library Count Tags (Click to expand)</b></summary>
+
+Counts cover only the libraries selected on the configuration that is sending the newsletter, so two configurations pointed at different libraries will legitimately show different numbers.
+
+Current library size:
+
+```
+- {MovieCount} - Number of movies (e.g. 14)
+- {SeriesCount} - Number of series (e.g. 7)
+- {EpisodeCount} - Number of episodes (e.g. 213)
+- {ItemCount} - Movies plus episodes (series are containers, so they are not counted here)
+```
+
+Library size when the previous newsletter was sent:
+
+```
+- {prevMovieCount} - Number of movies at the previous newsletter
+- {prevSeriesCount} - Number of series at the previous newsletter
+- {prevEpisodeCount} - Number of episodes at the previous newsletter
+- {prevItemCount} - Movies plus episodes at the previous newsletter
+```
+
+Change since the previous newsletter. **These always render with a sign** - `+2` when items were
+added, `-3` when items were deleted, `0` when nothing changed:
+
+```
+- {newMovieCount} - Change in movie count (e.g. +2)
+- {newSeriesCount} - Change in series count (e.g. +1)
+- {newEpisodeCount} - Change in episode count (e.g. -3)
+- {newItemCount} - Change in movies plus episodes
+```
+
+**Do not put your own `+` in front of these tags.** The sign is already included, so a hardcoded
+plus would read as `+-3` once media is deleted. Example usage:
+
+```
+Now with {MovieCount} movies and {SeriesCount} shows! ({newMovieCount} since last newsletter!)
+```
+
+On the very first newsletter there is nothing to compare against, so the `{prev*}` tags equal the
+current counts and every `{new*}` tag reads `0`. The comparison becomes meaningful from the second
+newsletter onwards.
+
+</details>
+
 ```
 - {ServerURL} - The configured server URL for Jellyfin
+- {NewsletterTitle} - The configured per-client newsletter title - used in the Body template header
 - {SeasonEpsInfo} - This tag is the Plugin-generated Season/Episode data
 - {Title} - Title of Movie/Series
 - {SeriesOverview} - Movie/Series overview

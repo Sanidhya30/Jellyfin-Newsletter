@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Jellyfin.Plugin.Newsletters.Configuration;
 using Jellyfin.Plugin.Newsletters.Featured;
@@ -13,9 +14,7 @@ using Jellyfin.Plugin.Newsletters.Shared.Database;
 using Jellyfin.Plugin.Newsletters.Shared.Entities;
 using MediaBrowser.Controller.Library;
 using Newtonsoft.Json;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace Jellyfin.Plugin.Newsletters.Clients;
 
@@ -26,6 +25,31 @@ public class ClientBuilder(Logger loggerInstance,
     SQLiteDatabase dbInstance,
     ILibraryManager libraryManagerInstance)
 {
+    // Preview posters are requested smaller than the ones actually sent, since a preview only has to
+    // show the layout.
+    private const int PreviewImageWidth = 300;
+
+    // The plugin uses the server's SkiaSharp instead of shipping its own. Jellyfin keeps running without
+    // Skia when its native library is missing, so check once that it can actually be used here.
+    private static readonly Lazy<bool> SkiaAvailable = new(() =>
+    {
+        try
+        {
+            ProbeSkia();
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    });
+
+    // Set when the server's SkiaSharp turns out not to match the version the plugin was built against.
+    private static volatile bool skiaIncompatible;
+
+    // Makes sure the "Skia unavailable" warning is logged once rather than for every poster.
+    private static volatile bool skiaUnavailableLogged;
+
     private IReadOnlyList<JsonFileObj>? featuredEntries;
 
     /// <summary>
@@ -47,6 +71,13 @@ public class ClientBuilder(Logger loggerInstance,
     /// Gets the library manager instance.
     /// </summary>
     protected ILibraryManager LibraryManager { get; } = libraryManagerInstance;
+
+    /// <summary>
+    /// Gets a value indicating whether the builder is producing a preview.
+    /// A preview sends nothing and attaches or uploads nothing; posters are resolved
+    /// for display by <see cref="PreviewImageSource"/> instead.
+    /// </summary>
+    public bool PreviewMode { get; init; }
 
     /// <summary>
     /// Gets the admin's pinned featured entries, resolved once per newsletter run.
@@ -146,11 +177,24 @@ public class ClientBuilder(Logger loggerInstance,
 
         var eventTypeOrder = new Dictionary<string, int> { { "featured", 0 }, { "add", 1 }, { "update", 2 }, { "delete", 3 }, { "upcoming", 4 } };
 
-        return allItems
+        var sortedItems = allItems
             .OrderBy(i => eventTypeOrder.GetValueOrDefault(i.EventType?.ToLowerInvariant() ?? "add", 0))
             .ThenBy(i => i.Type == "Movie" ? 0 : 1)
             .ThenBy(i => i.EventType == "upcoming" ? i.LibraryId : LibraryNames.Resolve(i.LibraryId, libraryNameMap))
             .ToList();
+
+        // A preview can neither attach nor upload an image, and every client already falls back to
+        // ImageURL when there is no attachment. Pointing ImageURL at something a browser can load
+        // therefore covers all of them from here, rather than client by client.
+        if (PreviewMode)
+        {
+            foreach (var item in sortedItems)
+            {
+                item.ImageURL = PreviewImageSource(item, config.PosterType);
+            }
+        }
+
+        return sortedItems;
     }
 
     /// <summary>
@@ -362,14 +406,13 @@ public class ClientBuilder(Logger loggerInstance,
             {
                 AddCurrentSeason();
             }
-            else if (count < list_len)
-            {
-                EndOfSeason();
-                AddNewSeason();
-            }
             else
             {
+                // Close the previous season and start this one, even when this is the last item:
+                // the count == list_len check below closes it. Skipping AddNewSeason on the last
+                // item dropped a final season that held a single episode (e.g. specials + a finale).
                 EndOfSeason();
+                AddNewSeason();
             }
 
             if (count == list_len)
@@ -404,31 +447,49 @@ public class ClientBuilder(Logger loggerInstance,
     protected (MemoryStream? ResizedStream, string ContentId, bool Success) ResizeImage(string imagePath, int maxRetries = 5, int delayMilliseconds = 200, int targetWidth = 500, int jpegQuality = 80)
     {
         string contentId = $"image_{Guid.NewGuid()}.jpg";
+
+        // Preview only: nothing is attached or uploaded, so callers fall back to the rewritten ImageURL.
+        if (PreviewMode)
+        {
+            return (null, contentId, false);
+        }
+
+        // Without Skia, callers fall back to the poster URL.
+        if (skiaIncompatible || !SkiaAvailable.Value)
+        {
+            if (!skiaUnavailableLogged)
+            {
+                skiaUnavailableLogged = true;
+                Logger.Warn("SkiaSharp cannot be used on this server; poster images will be sent as URLs instead of attachments.");
+            }
+
+            return (null, contentId, false);
+        }
+
         int attempt = 0;
-        MemoryStream? resizedStream = null;
-        
+
         // Sometimes we're getting I/O exceptions when trying to load images, so we retry a few times
         Logger.Debug($"Attempting to resize image: {imagePath}, Target Width: {targetWidth}, JPEG Quality: {jpegQuality}");
         while (attempt < maxRetries)
         {
             try
             {
-                using (var image = Image.Load(imagePath))
+                MemoryStream? resizedStream = ResizeWithSkia(imagePath, targetWidth, jpegQuality, out string? failure);
+                if (resizedStream is null)
                 {
-                    int targetHeight = image.Height * targetWidth / image.Width;
-
-                    image.Mutate(x => x.Resize(new ResizeOptions
-                    {
-                        Mode = ResizeMode.Max,
-                        Size = new Size(targetWidth, targetHeight)
-                    }));
-
-                    resizedStream = new MemoryStream();
-                    image.Save(resizedStream, new JpegEncoder { Quality = jpegQuality });
-                    resizedStream.Position = 0;
-
-                    return (resizedStream, contentId, true);
+                    // The file was read but could not be turned into a poster; another attempt won't change that.
+                    Logger.Warn($"Could not resize image {imagePath}: {failure}");
+                    return (null, contentId, false);
                 }
+
+                return (resizedStream, contentId, true);
+            }
+            catch (Exception ex) when (IsSkiaLoadFailure(ex))
+            {
+                // The server's SkiaSharp lacks something this build calls. Retrying won't help, so stop using Skia.
+                skiaIncompatible = true;
+                Logger.Error($"The server's SkiaSharp does not match the version this plugin was built against ({ex.GetType().Name}: {ex.Message}). Poster images will be sent as URLs until the plugin is updated.");
+                return (null, contentId, false);
             }
             catch (Exception ex)
             {
@@ -444,6 +505,111 @@ public class ClientBuilder(Logger loggerInstance,
 
         Logger.Error($"Failed to process image for {imagePath} after {maxRetries} attempts.");
         return (null, contentId, false);
+    }
+
+    /// <summary>
+    /// Touches SkiaSharp's managed and native parts, the same check Jellyfin makes before using Skia.
+    /// Kept out of line so a missing SkiaSharp fails inside the caller's try rather than when the caller is compiled.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ProbeSkia() => SKPMColor.PreMultiply(SKColors.Black);
+
+    /// <summary>
+    /// Decodes, resizes and JPEG-encodes an image with SkiaSharp.
+    /// Every SkiaSharp call lives here, out of line, so that a server whose SkiaSharp lacks one of them fails
+    /// inside <see cref="ResizeImage"/>'s try instead of breaking whichever client asked for the poster.
+    /// </summary>
+    /// <param name="imagePath">The file path of the image to resize.</param>
+    /// <param name="targetWidth">The target width for the resized image.</param>
+    /// <param name="jpegQuality">The JPEG quality for the output image.</param>
+    /// <param name="failure">Why the image could not be resized, when the result is null.</param>
+    /// <returns>The resized JPEG, positioned at its start, or null if the image could not be resized.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static MemoryStream? ResizeWithSkia(string imagePath, int targetWidth, int jpegQuality, out string? failure)
+    {
+        // Open the file ourselves: then I/O errors throw and reach the retry loop,
+        // where SKBitmap.Decode(path) would only return null.
+        using var file = File.OpenRead(imagePath);
+        using var source = SKBitmap.Decode(file);
+        if (source is null)
+        {
+            failure = "unsupported or corrupt image format";
+            return null;
+        }
+
+        int targetHeight = Math.Max(1, source.Height * targetWidth / source.Width);
+
+        // Linear filtering for shrinking, cubic for enlarging (the same choice Jellyfin makes)
+        var sampling = source.Width > targetWidth
+            ? new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)
+            : new SKSamplingOptions(SKCubicResampler.Mitchell);
+
+        using var resized = source.Resize(new SKImageInfo(targetWidth, targetHeight), sampling);
+        if (resized is null)
+        {
+            failure = "resizing failed";
+            return null;
+        }
+
+        var resizedStream = new MemoryStream();
+        if (!resized.Encode(resizedStream, SKEncodedImageFormat.Jpeg, jpegQuality))
+        {
+            resizedStream.Dispose();
+            failure = "JPEG encoding failed";
+            return null;
+        }
+
+        resizedStream.Position = 0;
+        failure = null;
+        return resizedStream;
+    }
+
+    /// <summary>
+    /// Tells whether an exception means the server's SkiaSharp is missing or does not match this build,
+    /// as opposed to a problem with the image file itself.
+    /// </summary>
+    /// <param name="ex">The exception thrown while resizing.</param>
+    /// <returns>True if SkiaSharp itself could not be loaded or lacks something this build calls.</returns>
+    private static bool IsSkiaLoadFailure(Exception ex) => ex switch
+    {
+        // Includes MissingMethodException, DllNotFoundException and EntryPointNotFoundException
+        MissingMemberException or TypeLoadException or TypeInitializationException => true,
+
+        // A missing image file is also a FileNotFoundException, so only count the SkiaSharp assembly
+        FileNotFoundException notFound => IsSkiaAssembly(notFound.FileName),
+        FileLoadException loadFailure => IsSkiaAssembly(loadFailure.FileName),
+        _ => false
+    };
+
+    private static bool IsSkiaAssembly(string? fileName) =>
+        fileName?.StartsWith("SkiaSharp", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// Resolves what a preview should show for an item's poster.
+    /// With remote posters that is the poster URL. With local posters it is the server's own image
+    /// endpoint, which serves primary images without authentication, so the preview frame can load it
+    /// directly. The path is relative so it resolves against whichever address the admin is already on.
+    /// Falls back to the poster URL whenever that endpoint would not serve the poster the newsletter uses.
+    /// </summary>
+    /// <param name="item">The item being previewed.</param>
+    /// <param name="posterType">The poster type of the client being previewed.</param>
+    /// <returns>A value usable as an HTML image source.</returns>
+    private string PreviewImageSource(JsonFileObj item, string? posterType)
+    {
+        if (posterType != "attachment" || string.IsNullOrEmpty(item.PosterPath))
+        {
+            return item.ImageURL;
+        }
+
+        // The scanner stores the series ID but falls back to an episode's image when a series has none
+        // of its own, so only use the endpoint when it would serve the very file that would be attached.
+        if (!Guid.TryParse(item.ItemID, out Guid itemId)
+            || LibraryManager.GetItemById(itemId)?.PrimaryImagePath != item.PosterPath)
+        {
+            return item.ImageURL;
+        }
+
+        return $"/Items/{item.ItemID}/Images/Primary?maxWidth={PreviewImageWidth}";
     }
 
     private static bool IsIncremental(List<int> values)

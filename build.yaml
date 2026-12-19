@@ -2,20 +2,22 @@
 name: "Newsletters"
 guid: "60f478ab-2dd6-4ea0-af10-04d033f75979"
 imageUrl: "https://raw.githubusercontent.com/Sanidhya30/Jellyfin-Newsletter/master/images/logo.png"
-version: "1.8.0.1"
-targetAbi: "10.11.0.0"
-framework: "net9.0"
+version: "2.2.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
 overview: "Send newsletters for recently added/deleted/updated/upcoming media"
 description: "This plugin populates a list of recently added/deleted/updated media and upcoming content (via Radarr/Sonarr), sends out the newsletter to configured clients(email, discord webhook, telegram & matrix)."
 category: "General"
-owner: "kirankumarraj94-eng"
+owner: "Sanidhya30"
 artifacts:
   - "Jellyfin.Plugin.Newsletters.dll"
   - "SQLitePCL.pretty.dll"
-  - "SixLabors.ImageSharp.dll"
   - "MailKit.dll"
   - "MimeKit.dll"
   - "BouncyCastle.Cryptography.dll"
 changelog: |
-  - Feature: Added configurable email From Name.
-  - Improvement: Email messages can now display a friendly sender name.
+  - Feature: Added Exclude all and Restore all buttons to each section of the queue, to clear or bring back a whole section in one click.
+  - Feature: Renamed the Preview tab to Queue, so it is not confused with the per-client Preview button.
+  - Bug Fix: A queued item that is re-identified in Jellyfin now gets the poster of its new match instead of keeping the old one.
+  - Maintenance: Updated MailKit from 4.18.1 to 4.18.2 and SixLabors.ImageSharp from 4.1.2 to 4.1.3.
+  - FULL CHANGELOG: https://raw.githubusercontent.com/Sanidhya30/Jellyfin-Newsletter/master/CHANGELOG.md

@@ -16,7 +16,7 @@
                     <div class="tab-bar">
                         <button type="button" class="tab-link active"
                             onclick="openTab(event, 'General')">General</button>
-                        <button type="button" class="tab-link" onclick="openTab(event, 'Preview')">Preview</button>
+                        <button type="button" class="tab-link" onclick="openTab(event, 'Queue')">Queue</button>
                         <button type="button" class="tab-link" onclick="openTab(event, 'Featured')">Featured</button>
                         <button type="button" class="tab-link" onclick="openTab(event, 'Email')">Email</button>
                         <button type="button" class="tab-link" onclick="openTab(event, 'Discord')">Discord</button>
@@ -60,34 +60,6 @@
                                 Number of decimal places to display for community ratings (0-4). Default: 1
                             </div>
                         </div>
-                        <div class="selectContainer">
-                            <label class="selectLabel" for="HostingSelector">Poster Type:</label>
-                            <select is="emby-select" id="HostingSelector" name="HostingSelector"
-                                class="emby-select-withcolor emby-select">
-                                <option id="defaultTmdb" value="tmdb">TMDB Poster (Default)</option>
-                                <option id="localJFHosting" value="attachment">Local Poster Images</option>
-                            </select>
-                        </div>
-                        <div id="MaxEmailSizeContainer" name="options" style="display: none;">
-                            <div class="inputContainer" id="MaxEmailSize">
-                                <label class="inputLabel inputLabelUnfocused" for="EmailSize">Maximum Email
-                                    Size:</label>
-                                <input id="EmailSize" name="EmailSize" type="text" type="number" is="emby-input"
-                                    min="5" />
-                                <div class="fieldDescription">
-                                    Enter the maximum email size allowed by your email provider (in MB).
-                                    For reliable delivery, set this value slightly below your provider's official limit
-                                    (e.g., use 20 MB if your provider supports up to 25 MB).
-                                    <b>Default: 15 MB</b>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="fieldDescription">
-                            Choose how newsletter posters should be included in the emails.<br>
-                            <b>TMDB</b>: Uses image URLs from TheMovieDB (default, smallest emails).<br>
-                            <b>Local Attachments</b>: Embeds images directly in the email (larger messages).
-                        </div>
-
                         <hr>
                         <h3>Upcoming Media Integration</h3>
                         <div class="fieldDescription" style="margin-bottom: 15px;">
@@ -135,25 +107,36 @@
                         </div>
                     </div>
 
-                    <!-- Preview Tab -->
-                    <div id="Preview" class="tab-content">
+                    <!-- Queue Tab -->
+                    <div id="Queue" class="tab-content">
                         <div class="config-header">
                             <h3>Next Newsletter</h3>
                             <button type="button" is="emby-button" class="raised button-submit"
-                                onclick="loadPreview()">
+                                onclick="loadQueue()">
                                 <span>Refresh</span>
                             </button>
                         </div>
                         <div class="fieldDescription" style="margin-bottom: 15px;">
-                            Everything queued for the next newsletter. Removing an entry here excludes it
-                            from every client and takes effect immediately &mdash; you do not need to press Save.
+                            Everything queued for the next newsletter. Excluding an entry leaves it out of the
+                            newsletter for every client, but does not delete anything from your library. It takes
+                            effect immediately &mdash; you do not need to press Save.
                             Excluded entries can be restored until the newsletter sends.
+                            Use <b>Exclude all</b> on a section to clear it in one go, for example after a
+                            server migration re-queues your whole library.
                             <br>
                             Upcoming items from Radarr/Sonarr are fetched live when the newsletter is built and
                             are not listed here.
                         </div>
-                        <div id="PreviewSummary" class="fieldDescription" style="margin-bottom: 10px;"></div>
-                        <div id="PreviewList" class="config-list">
+                        <div id="QueueSummary" class="fieldDescription" style="margin-bottom: 10px;"></div>
+                        <div class="queue-filter-bar">
+                            <button type="button" class="queue-filter-btn active" data-queue-filter="all"
+                                onclick="setQueueFilter('all')">All</button>
+                            <button type="button" class="queue-filter-btn" data-queue-filter="included"
+                                onclick="setQueueFilter('included')">Will be sent</button>
+                            <button type="button" class="queue-filter-btn" data-queue-filter="excluded"
+                                onclick="setQueueFilter('excluded')">Excluded</button>
+                        </div>
+                        <div id="QueueList" class="config-list">
                             <p class="no-configs-text">Loading&hellip;</p>
                         </div>
                     </div>
@@ -254,6 +237,21 @@
                         </button>
                     </div>
                 </form>
+
+                <!-- Client preview pane (opened by the Preview button on each configuration) -->
+                <div id="CfgPreviewPane">
+                    <div class="cfg-preview-bar">
+                        <strong id="CfgPreviewTitle">Preview</strong>
+                        <button type="button" class="config-action-btn" onclick="hideConfigPreview()">Close</button>
+                    </div>
+                    <div class="cfg-preview-note">
+                        Note: Email and chat apps may strip or change some CSS, so the real message can look slightly
+                        different, and posters are shown at a smaller size than the ones actually sent.
+                        This is a draft preview; nothing is sent.
+                    </div>
+                    <iframe id="CfgPreviewFrame" title="Newsletter preview"
+                        sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
+                </div>
             </div>
         </div>
         <style>
@@ -469,14 +467,14 @@
                 min-width: 200px;
             }
 
-            /* Preview Tab */
-            .preview-group {
+            /* Queue Tab */
+            .queue-group {
                 border: 1px solid #444;
                 border-radius: 4px;
                 margin-bottom: 8px;
             }
 
-            .preview-group-header {
+            .queue-group-header {
                 display: flex;
                 align-items: center;
                 gap: 10px;
@@ -484,17 +482,17 @@
                 cursor: pointer;
             }
 
-            .preview-group .expand-icon {
+            .queue-group .expand-icon {
                 transition: transform 0.3s;
                 display: inline-block;
                 width: 1em;
             }
 
-            .preview-group.expanded .expand-icon {
+            .queue-group.expanded .expand-icon {
                 transform: rotate(90deg);
             }
 
-            .preview-title {
+            .queue-title {
                 flex: 1;
                 min-width: 0;
                 overflow: hidden;
@@ -527,17 +525,21 @@
                 white-space: nowrap;
             }
 
-            .preview-meta {
+            .queue-meta {
                 opacity: 0.7;
                 font-size: 0.85em;
                 white-space: nowrap;
             }
 
-            .preview-section {
+            .queue-section {
                 margin-bottom: 22px;
             }
 
-            .preview-section-header {
+            .queue-section-header {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 6px;
                 font-size: 1.05em;
                 font-weight: 700;
                 letter-spacing: 0.4px;
@@ -546,7 +548,16 @@
                 border-bottom: 2px solid;
             }
 
-            .preview-section-count {
+            .queue-section-actions {
+                margin-left: auto;
+                display: flex;
+                gap: 6px;
+                font-size: 0.85rem;
+                font-weight: 400;
+                letter-spacing: normal;
+            }
+
+            .queue-section-count {
                 font-weight: 400;
                 font-size: 0.8em;
                 opacity: 0.7;
@@ -554,32 +565,32 @@
             }
 
             /* Only groups with more than one file can expand, so only those look clickable. */
-            .preview-group-header {
+            .queue-group-header {
                 cursor: default;
             }
 
-            .preview-expandable > .preview-group-header {
+            .queue-expandable > .queue-group-header {
                 cursor: pointer;
             }
 
-            .preview-episodes {
+            .queue-episodes {
                 display: none;
                 border-top: 1px solid #444;
                 padding: 6px 12px 10px 12px;
             }
 
-            .preview-group.expanded .preview-episodes {
+            .queue-group.expanded .queue-episodes {
                 display: block;
             }
 
-            .preview-episode {
+            .queue-episode {
                 display: flex;
                 align-items: center;
                 gap: 10px;
                 padding: 4px 0;
             }
 
-            .preview-episode-label {
+            .queue-episode-label {
                 flex: 1;
                 min-width: 0;
                 overflow: hidden;
@@ -588,10 +599,40 @@
                 font-size: 0.9em;
             }
 
-            .preview-excluded .preview-title,
-            .preview-excluded .preview-episode-label {
+            .queue-excluded .queue-title,
+            .queue-excluded .queue-episode-label {
                 opacity: 0.45;
                 text-decoration: line-through;
+            }
+
+            .queue-filter-bar {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                margin-bottom: 10px;
+            }
+
+            .queue-filter-btn {
+                background-color: transparent;
+                border: 1px solid #444;
+                border-radius: 14px;
+                outline: none;
+                cursor: pointer;
+                padding: 4px 12px;
+                font-size: 0.85em;
+                color: #ccc;
+                transition: 0.2s;
+            }
+
+            .queue-filter-btn:hover {
+                color: #fff;
+                background-color: rgba(255, 255, 255, 0.05);
+            }
+
+            .queue-filter-btn.active {
+                color: #fff;
+                background-color: #00a4dc;
+                border-color: #00a4dc;
             }
 
             #FeaturedResults .featured-row {
@@ -601,6 +642,67 @@
 
             #FeaturedResults .featured-row:hover {
                 background: rgba(255, 255, 255, 0.06);
+            }
+
+            /* Client preview: Preview button (Jellyfin purple-pink) */
+            .config-action-btn.cfg-preview-btn {
+                background: #AA5CC3;
+                color: white;
+            }
+
+            /* Preview open: config on the left, preview on the right (wraps below on narrow screens) */
+            .content-primary.cfg-preview-open {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: flex-start;
+                gap: 1em;
+            }
+
+            .cfg-preview-open > form {
+                flex: 1 1 30em;
+                min-width: 0;
+            }
+
+            #CfgPreviewPane {
+                display: none;
+            }
+
+            .cfg-preview-open > #CfgPreviewPane {
+                display: block;
+                flex: 1 1 700px;
+                min-width: min(700px, 100%);
+                position: sticky;
+                top: 5em;
+                border: 1px solid #444;
+                border-radius: 4px;
+                overflow: hidden;
+            }
+
+            .cfg-preview-bar {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 8px 12px;
+            }
+
+            .cfg-preview-bar .config-action-btn {
+                background: #555;
+                color: white;
+            }
+
+            .cfg-preview-note {
+                padding: 8px 12px;
+                font-size: 0.85em;
+                background: rgba(255, 255, 255, 0.08);
+            }
+
+            #CfgPreviewFrame {
+                display: block;
+                width: 100%;
+                height: 75vh;
+                min-height: 480px;
+                border: 0;
+                background: #fff;
             }
         </style>
         <script type="text/javascript">
@@ -629,21 +731,14 @@
                 }
                 document.getElementById(tabName).style.display = "block";
                 evt.currentTarget.className += " active";
+                hideConfigPreview();
             };
 
             // Configuration fields mapping (for General tab only now)
             var FIELDS = {
                 checkboxes: ['DebugMode'],
-                inputs: ['Hostname', 'HostingSelector', 'EmailSize', 'UpcomingDaysAhead']
+                inputs: ['Hostname', 'UpcomingDaysAhead']
             };
-
-            function updateMaxEmailSizeVisibility() {
-                var posterType = document.querySelector('#HostingSelector').value;
-                var maxEmailSizeDiv = document.getElementById('MaxEmailSizeContainer');
-                if (maxEmailSizeDiv) {
-                    maxEmailSizeDiv.style.display = (posterType === "attachment") ? '' : 'none';
-                }
-            }
 
             // RADARR/SONARR CONFIG FUNCTIONS
 
@@ -827,20 +922,50 @@
             // Global libraries storage
             var allLibraries = [];
 
+            // A library whose Jellyfin content type is "Mixed Movies and TV Shows" carries no
+            // collection type at all: Jellyfin writes no .collection file for it, so the
+            // Library/MediaFolders response omits the key entirely.
+            // An absent collection type on its own is not enough to identify one: folders
+            // contributed by other plugins report nothing either, and neither does anything that
+            // is not a library at all. Only a real library is a CollectionFolder, so check that
+            // first and leave everything else out of both lists.
+            function isMixedLibrary(lib) {
+                if (lib.Type !== 'CollectionFolder') {
+                    return false;
+                }
+
+                var collectionType = (lib.CollectionType || '').toLowerCase();
+                return collectionType === '' || collectionType === 'mixed';
+            }
+
+            // Mixed libraries hold both kinds, so they are offered in both lists and the admin
+            // decides which sections their content appears under. Music, books, photos, boxsets
+            // and playlists all report a collection type, so they stay out of both.
+            function librariesForSection(collectionType) {
+                return allLibraries.filter(function (l) {
+                    return (l.CollectionType || '').toLowerCase() === collectionType || isMixedLibrary(l);
+                });
+            }
+
+            // Spelt out in the list so it is clear why one library appears under both headings.
+            function getLibraryDisplayName(lib) {
+                return isMixedLibrary(lib) ? lib.Name + ' (Mixed)' : lib.Name;
+            }
+
             function getLibrarySelectionHtml(clientId, configType, selectedSeriesIds, selectedMoviesIds) {
                 var html = '<div class="inputContainer"><label class="inputLabel">Library Selection:</label>';
 
                 // Series
                 html += '<div style="margin-bottom: 10px; font-weight: bold;">TV Series</div>';
                 html += '<div class="library-checkbox-container" style="max-height: 150px; overflow-y: auto; border: 1px solid #444; padding: 10px; background: rgba(0,0,0,0.2);">';
-                var seriesLibs = allLibraries.filter(function (l) { return (l.CollectionType || '').toLowerCase() === 'tvshows'; });
+                var seriesLibs = librariesForSection('tvshows');
                 if (seriesLibs.length === 0) html += '<div style="opacity: 0.7;">No TV Series libraries found</div>';
                 seriesLibs.forEach(function (lib) {
                     var isChecked = (selectedSeriesIds || []).indexOf(lib.Id) !== -1;
                     html += '<div class="checkboxContainer">';
                     html += '<label class="emby-checkbox-label">';
                     html += '<input type="checkbox" is="emby-checkbox" class="' + configType + '-series-lib-' + clientId + '" data-lib-id="' + lib.Id + '" ' + (isChecked ? 'checked' : '') + ' onchange="update' + (configType.charAt(0).toUpperCase() + configType.slice(1)) + 'ConfigFromUI(\'' + clientId + '\')"/>';
-                    html += '<span>' + lib.Name + '</span>';
+                    html += '<span>' + getLibraryDisplayName(lib) + '</span>';
                     html += '</label></div>';
                 });
                 html += '</div>';
@@ -848,14 +973,14 @@
                 // Movies
                 html += '<div style="margin-top: 15px; margin-bottom: 10px; font-weight: bold;">Movies</div>';
                 html += '<div class="library-checkbox-container" style="max-height: 150px; overflow-y: auto; border: 1px solid #444; padding: 10px; background: rgba(0,0,0,0.2);">';
-                var movieLibs = allLibraries.filter(function (l) { return (l.CollectionType || '').toLowerCase() === 'movies'; });
+                var movieLibs = librariesForSection('movies');
                 if (movieLibs.length === 0) html += '<div style="opacity: 0.7;">No Movie libraries found</div>';
                 movieLibs.forEach(function (lib) {
                     var isChecked = (selectedMoviesIds || []).indexOf(lib.Id) !== -1;
                     html += '<div class="checkboxContainer">';
                     html += '<label class="emby-checkbox-label">';
                     html += '<input type="checkbox" is="emby-checkbox" class="' + configType + '-movies-lib-' + clientId + '" data-lib-id="' + lib.Id + '" ' + (isChecked ? 'checked' : '') + ' onchange="update' + (configType.charAt(0).toUpperCase() + configType.slice(1)) + 'ConfigFromUI(\'' + clientId + '\')"/>';
-                    html += '<span>' + lib.Name + '</span>';
+                    html += '<span>' + getLibraryDisplayName(lib) + '</span>';
                     html += '</label></div>';
                 });
                 html += '</div></div>';
@@ -903,6 +1028,29 @@
                 return html;
             }
 
+            function getPosterTypeHtml(clientId, configType, posterType) {
+                var updateFn = 'update' + (configType.charAt(0).toUpperCase() + configType.slice(1)) + 'ConfigFromUI(\'' + clientId + '\')';
+                var isAttachment = posterType === 'attachment';
+                var html = '<div class="selectContainer">';
+                html += '  <label class="selectLabel" for="' + configType + '-poster-type-' + clientId + '">Poster Type:</label>';
+                html += '  <select id="' + configType + '-poster-type-' + clientId + '" is="emby-select" onchange="' + updateFn + '" class="emby-select-withcolor emby-select">';
+                html += '    <option value="tmdb" ' + (isAttachment ? '' : 'selected') + '>TMDB Poster (Default)</option>';
+                html += '    <option value="attachment" ' + (isAttachment ? 'selected' : '') + '>Local Poster Images</option>';
+                html += '  </select>';
+                html += '  <div class="fieldDescription"><b>TMDB</b>: Links to poster images on TheMovieDB (smallest messages).<br><b>Local Poster Images</b>: Sends the poster files from your Jellyfin server (larger messages).</div>';
+                html += '</div>';
+                return html;
+            }
+
+            function getMaxEmailSizeHtml(clientId, posterType, maxEmailSize) {
+                var html = '<div id="email-max-email-size-container-' + clientId + '" class="inputContainer" style="display: ' + (posterType === 'attachment' ? '' : 'none') + ';">';
+                html += '  <label class="inputLabel inputLabelUnfocused">Maximum Email Size (MB):</label>';
+                html += '  <input id="email-max-email-size-' + clientId + '" type="number" is="emby-input" min="5" value="' + (maxEmailSize || 15) + '" onchange="updateEmailConfigFromUI(\'' + clientId + '\')" />';
+                html += '  <div class="fieldDescription">The largest email your provider accepts. Newsletters with local posters are split into several emails to stay under it. For reliable delivery, set this slightly below your provider\'s limit (e.g., use 20 MB if your provider supports up to 25 MB). <b>Default: 15 MB</b></div>';
+                html += '</div>';
+                return html;
+            }
+
             // ===================== DISCORD CONFIG FUNCTIONS =====================
 
             function addDiscordConfig() {
@@ -937,7 +1085,8 @@
                     NewsletterOnItemDeletedEnabled: true,
                     NewsletterOnUpcomingItemEnabled: false,
                     NewsletterOnFeaturedEnabled: true,
-                    MaxItemsPerSection: 0
+                    MaxItemsPerSection: 0,
+                    PosterType: 'tmdb'
                 };
                 discordConfigs.push(newConfig);
                 renderDiscordConfigs();
@@ -947,6 +1096,7 @@
                 if (confirm('Are you sure you want to remove this Discord webhook configuration?')) {
                     discordConfigs = discordConfigs.filter(function (c) { return c.Id !== id; });
                     renderDiscordConfigs();
+                    hideConfigPreviewFor(id);
                 }
             }
 
@@ -1004,6 +1154,7 @@
                 config.MoviesUpcomingEmbedColor = document.getElementById('discord-movies-upcoming-color-' + id).value;
                 config.MoviesFeaturedEmbedColor = document.getElementById('discord-movies-featured-color-' + id).value;
                 config.MaxItemsPerSection = Math.max(0, parseInt(document.getElementById('discord-max-items-' + id).value) || 0);
+                config.PosterType = document.getElementById('discord-poster-type-' + id).value;
 
                 // Update Event Toggles
                 config.NewsletterOnItemAddedEnabled = document.getElementById('discord-event-add-' + id).checked;
@@ -1046,6 +1197,7 @@
                     html += '      </label>';
                     html += '      <button type="button" class="config-action-btn test-btn" onclick="event.stopPropagation(); testDiscordConfig(\'' + config.Id + '\')">Test</button>';
                     html += '      <button type="button" class="config-action-btn delete-btn" onclick="event.stopPropagation(); removeDiscordConfig(\'' + config.Id + '\')">Delete</button>';
+                    html += '      <button type="button" class="config-action-btn cfg-preview-btn" onclick="event.stopPropagation(); showConfigPreview(\'discord\', \'' + config.Id + '\')">Preview</button>';
                     html += '    </div>';
                     html += '  </div>';
                     html += '  <div class="config-accordion-content">';
@@ -1070,6 +1222,7 @@
                     html += getLibrarySelectionHtml(config.Id, 'discord', config.SelectedSeriesLibraries, config.SelectedMoviesLibraries);
                     html += getEventTogglesHtml(config.Id, 'discord', config.NewsletterOnItemAddedEnabled, config.NewsletterOnItemUpdatedEnabled, config.NewsletterOnItemDeletedEnabled, config.NewsletterOnUpcomingItemEnabled, config.NewsletterOnFeaturedEnabled);
                     html += getMaxItemsHtml(config.Id, 'discord', config.MaxItemsPerSection);
+                    html += getPosterTypeHtml(config.Id, 'discord', config.PosterType);
                     html += '    <div>';
                     html += '      <label class="inputLabel">Message Fields:</label>';
                     html += '      <table><tr>';
@@ -1133,7 +1286,8 @@
                     NewsletterOnItemDeletedEnabled: true,
                     NewsletterOnUpcomingItemEnabled: false,
                     NewsletterOnFeaturedEnabled: true,
-                    MaxItemsPerSection: 0
+                    MaxItemsPerSection: 0,
+                    PosterType: 'tmdb'
                 };
                 telegramConfigs.push(newConfig);
                 renderTelegramConfigs();
@@ -1143,6 +1297,7 @@
                 if (confirm('Are you sure you want to remove this Telegram bot configuration?')) {
                     telegramConfigs = telegramConfigs.filter(function (c) { return c.Id !== id; });
                     renderTelegramConfigs();
+                    hideConfigPreviewFor(id);
                 }
             }
 
@@ -1189,6 +1344,7 @@
                 config.EpisodesEnabled = document.getElementById('telegram-episodes-' + id).checked;
                 config.GenresEnabled = document.getElementById('telegram-genres-' + id).checked;
                 config.MaxItemsPerSection = Math.max(0, parseInt(document.getElementById('telegram-max-items-' + id).value) || 0);
+                config.PosterType = document.getElementById('telegram-poster-type-' + id).value;
 
                 // Update Event Toggles
                 config.NewsletterOnItemAddedEnabled = document.getElementById('telegram-event-add-' + id).checked;
@@ -1230,6 +1386,7 @@
                     html += '      </label>';
                     html += '      <button type="button" class="config-action-btn test-btn" onclick="event.stopPropagation(); testTelegramConfig(\'' + config.Id + '\')">Test</button>';
                     html += '      <button type="button" class="config-action-btn delete-btn" onclick="event.stopPropagation(); removeTelegramConfig(\'' + config.Id + '\')">Delete</button>';
+                    html += '      <button type="button" class="config-action-btn cfg-preview-btn" onclick="event.stopPropagation(); showConfigPreview(\'telegram\', \'' + config.Id + '\')">Preview</button>';
                     html += '    </div>';
                     html += '  </div>';
                     html += '  <div class="config-accordion-content">';
@@ -1250,6 +1407,7 @@
                     html += getLibrarySelectionHtml(config.Id, 'telegram', config.SelectedSeriesLibraries, config.SelectedMoviesLibraries);
                     html += getEventTogglesHtml(config.Id, 'telegram', config.NewsletterOnItemAddedEnabled, config.NewsletterOnItemUpdatedEnabled, config.NewsletterOnItemDeletedEnabled, config.NewsletterOnUpcomingItemEnabled, config.NewsletterOnFeaturedEnabled);
                     html += getMaxItemsHtml(config.Id, 'telegram', config.MaxItemsPerSection);
+                    html += getPosterTypeHtml(config.Id, 'telegram', config.PosterType);
                     html += '    <div>';
                     html += '      <label class="inputLabel">Message Fields:</label>';
                     html += '      <table><tr>';
@@ -1285,6 +1443,7 @@
                     FromAddr: 'JellyfinNewsletter@donotreply.com',
                     FromName: 'Jellyfin',
                     Subject: 'Jellyfin Newsletter',
+                    NewsletterTitle: 'Jellyfin Newsletter',
                     Body: '',
                     Entry: '',
                     Header: '',
@@ -1298,7 +1457,9 @@
                     NewsletterOnFeaturedEnabled: true,
                     EnableSsl: true,
                     UseAuthentication: true,
-                    MaxItemsPerSection: 0
+                    MaxItemsPerSection: 0,
+                    PosterType: 'tmdb',
+                    MaxEmailSize: 15
                 };
                 emailConfigs.push(newConfig);
                 renderEmailConfigs();
@@ -1308,6 +1469,7 @@
                 if (confirm('Are you sure you want to remove this email configuration?')) {
                     emailConfigs = emailConfigs.filter(function (c) { return c.Id !== id; });
                     renderEmailConfigs();
+                    hideConfigPreviewFor(id);
                 }
             }
 
@@ -1351,8 +1513,9 @@
                 config.VisibleToAddr = document.getElementById('email-to-' + id).value;
                 config.ToAddr = document.getElementById('email-bcc-' + id).value;
                 config.FromAddr = document.getElementById('email-from-' + id).value;
-                config.Subject = document.getElementById('email-subject-' + id).value;
                 config.FromName = document.getElementById('email-from-name-' + id).value;
+                config.Subject = document.getElementById('email-subject-' + id).value;
+                config.NewsletterTitle = document.getElementById('email-title-' + id).value;
                 config.Body = document.getElementById('email-body-' + id).value;
                 config.Entry = document.getElementById('email-entry-' + id).value;
                 config.Header = document.getElementById('email-header-' + id).value;
@@ -1360,6 +1523,12 @@
                 config.EnableSsl = document.getElementById('email-ssl-' + id).checked;
                 config.UseAuthentication = document.getElementById('email-auth-' + id).checked;
                 config.MaxItemsPerSection = Math.max(0, parseInt(document.getElementById('email-max-items-' + id).value) || 0);
+                config.PosterType = document.getElementById('email-poster-type-' + id).value;
+                config.MaxEmailSize = Math.max(1, parseInt(document.getElementById('email-max-email-size-' + id).value) || 15);
+
+                // Max email size only matters when posters are attached to the email
+                var maxEmailSizeContainer = document.getElementById('email-max-email-size-container-' + id);
+                if (maxEmailSizeContainer) maxEmailSizeContainer.style.display = config.PosterType === 'attachment' ? '' : 'none';
 
                 // Update Event Toggles
                 config.NewsletterOnItemAddedEnabled = document.getElementById('email-event-add-' + id).checked;
@@ -1401,6 +1570,7 @@
                     html += '      </label>';
                     html += '      <button type="button" class="config-action-btn test-btn" onclick="event.stopPropagation(); testEmailConfig(\'' + config.Id + '\')">Test</button>';
                     html += '      <button type="button" class="config-action-btn delete-btn" onclick="event.stopPropagation(); removeEmailConfig(\'' + config.Id + '\')">Delete</button>';
+                    html += '      <button type="button" class="config-action-btn cfg-preview-btn" onclick="event.stopPropagation(); showConfigPreview(\'email\', \'' + config.Id + '\')">Preview</button>';
                     html += '    </div>';
                     html += '  </div>';
                     html += '  <div class="config-accordion-content">';
@@ -1467,9 +1637,16 @@
                     html += '      <label class="inputLabel inputLabelUnfocused">Subject:</label>';
                     html += '      <input id="email-subject-' + config.Id + '" type="text" is="emby-input" value="' + (config.Subject || '') + '" onchange="updateEmailConfigFromUI(\'' + config.Id + '\')" />';
                     html += '    </div>';
+                    html += '    <div class="inputContainer">';
+                    html += '      <label class="inputLabel inputLabelUnfocused">Newsletter Title:</label>';
+                    html += '      <input id="email-title-' + config.Id + '" type="text" is="emby-input" value="' + (config.NewsletterTitle || 'Jellyfin Newsletter') + '" onchange="updateEmailConfigFromUI(\'' + config.Id + '\')" />';
+                    html += '      <div class="fieldDescription">Heading shown at the top of the newsletter. Also available as the {NewsletterTitle} tag in the Body HTML.</div>';
+                    html += '    </div>';
                     html += getLibrarySelectionHtml(config.Id, 'email', config.SelectedSeriesLibraries, config.SelectedMoviesLibraries);
                     html += getEventTogglesHtml(config.Id, 'email', config.NewsletterOnItemAddedEnabled, config.NewsletterOnItemUpdatedEnabled, config.NewsletterOnItemDeletedEnabled, config.NewsletterOnUpcomingItemEnabled, config.NewsletterOnFeaturedEnabled);
                     html += getMaxItemsHtml(config.Id, 'email', config.MaxItemsPerSection);
+                    html += getPosterTypeHtml(config.Id, 'email', config.PosterType);
+                    html += getMaxEmailSizeHtml(config.Id, config.PosterType, config.MaxEmailSize);
                     html += '    <div class="inputContainer">';
                     html += '      <label class="selectLabel" for="email-category-' + config.Id + '">Template Category:</label>';
                     html += '      <select id="email-category-' + config.Id + '" is="emby-select" onchange="updateEmailConfigFromUI(\'' + config.Id + '\')" class="emby-select-withcolor emby-select">';
@@ -1511,6 +1688,7 @@
                     AccessToken: '',
                     RoomId: '',
                     TemplateCategory: 'Matrix',
+                    NewsletterTitle: 'Jellyfin Newsletter',
                     Body: '',
                     Entry: '',
                     Header: '',
@@ -1521,7 +1699,8 @@
                     NewsletterOnItemDeletedEnabled: true,
                     NewsletterOnUpcomingItemEnabled: false,
                     NewsletterOnFeaturedEnabled: true,
-                    MaxItemsPerSection: 0
+                    MaxItemsPerSection: 0,
+                    PosterType: 'tmdb'
                 };
                 matrixConfigs.push(newConfig);
                 renderMatrixConfigs();
@@ -1531,6 +1710,7 @@
                 if (confirm('Are you sure you want to remove this Matrix configuration?')) {
                     matrixConfigs = matrixConfigs.filter(function (c) { return c.Id !== id; });
                     renderMatrixConfigs();
+                    hideConfigPreviewFor(id);
                 }
             }
 
@@ -1568,11 +1748,13 @@
                 config.HomeserverUrl = document.getElementById('matrix-url-' + id).value;
                 config.AccessToken = document.getElementById('matrix-token-' + id).value;
                 config.RoomId = document.getElementById('matrix-room-' + id).value;
+                config.NewsletterTitle = document.getElementById('matrix-title-' + id).value;
                 config.Body = document.getElementById('matrix-body-' + id).value;
                 config.Entry = document.getElementById('matrix-entry-' + id).value;
                 config.Header = document.getElementById('matrix-header-' + id).value;
                 config.TemplateCategory = document.getElementById('matrix-category-' + id).value;
                 config.MaxItemsPerSection = Math.max(0, parseInt(document.getElementById('matrix-max-items-' + id).value) || 0);
+                config.PosterType = document.getElementById('matrix-poster-type-' + id).value;
 
                 config.NewsletterOnItemAddedEnabled = document.getElementById('matrix-event-add-' + id).checked;
                 config.NewsletterOnItemUpdatedEnabled = document.getElementById('matrix-event-update-' + id).checked;
@@ -1612,6 +1794,7 @@
                     html += '      </label>';
                     html += '      <button type="button" class="config-action-btn test-btn" onclick="event.stopPropagation(); testMatrixConfig(\'' + config.Id + '\')">Test</button>';
                     html += '      <button type="button" class="config-action-btn delete-btn" onclick="event.stopPropagation(); removeMatrixConfig(\'' + config.Id + '\')">Delete</button>';
+                    html += '      <button type="button" class="config-action-btn cfg-preview-btn" onclick="event.stopPropagation(); showConfigPreview(\'matrix\', \'' + config.Id + '\')">Preview</button>';
                     html += '    </div>';
                     html += '  </div>';
                     html += '  <div class="config-accordion-content">';
@@ -1633,9 +1816,15 @@
                     html += '      <input id="matrix-room-' + config.Id + '" type="text" is="emby-input" value="' + (config.RoomId || '') + '" onchange="updateMatrixConfigFromUI(\'' + config.Id + '\')" />';
                     html += '      <div class="fieldDescription">The internal room ID (e.g., !yourRoomId:example.com). Separate multiple with commas.</div>';
                     html += '    </div>';
+                    html += '    <div class="inputContainer">';
+                    html += '      <label class="inputLabel inputLabelUnfocused">Newsletter Title:</label>';
+                    html += '      <input id="matrix-title-' + config.Id + '" type="text" is="emby-input" value="' + (config.NewsletterTitle || 'Jellyfin Newsletter') + '" onchange="updateMatrixConfigFromUI(\'' + config.Id + '\')" />';
+                    html += '      <div class="fieldDescription">Heading shown at the top of the newsletter. Also available as the {NewsletterTitle} tag in the Body HTML.</div>';
+                    html += '    </div>';
                     html += getLibrarySelectionHtml(config.Id, 'matrix', config.SelectedSeriesLibraries, config.SelectedMoviesLibraries);
                     html += getEventTogglesHtml(config.Id, 'matrix', config.NewsletterOnItemAddedEnabled, config.NewsletterOnItemUpdatedEnabled, config.NewsletterOnItemDeletedEnabled, config.NewsletterOnUpcomingItemEnabled, config.NewsletterOnFeaturedEnabled);
                     html += getMaxItemsHtml(config.Id, 'matrix', config.MaxItemsPerSection);
+                    html += getPosterTypeHtml(config.Id, 'matrix', config.PosterType);
                     html += '    <div class="inputContainer">';
                     html += '      <label class="selectLabel" for="matrix-category-' + config.Id + '">Template Category:</label>';
                     html += '      <select id="matrix-category-' + config.Id + '" is="emby-select" onchange="updateMatrixConfigFromUI(\'' + config.Id + '\')" class="emby-select-withcolor emby-select">';
@@ -1798,7 +1987,7 @@
             function loadLibraries() {
                 // Return a promise to ensure libraries are loaded before rendering client configs
                 return ApiClient.getJSON(ApiClient.getUrl('Library/MediaFolders')).then(function (result) {
-                    allLibraries = result.Items;
+                    allLibraries = result.Items || [];
                     return result.Items;
                 }).catch(function (error) {
                     console.error('Error loading libraries:', error);
@@ -1817,10 +2006,7 @@
                     });
                     FIELDS.inputs.forEach(function (id) {
                         var el = document.querySelector('#' + id);
-                        if (!el) return;
-                        // Handle manual name mapping
-                        if (id === 'HostingSelector') config.PosterType = el.value;
-                        else config[id] = el.value;
+                        if (el) config[id] = el.value;
                     });
 
                     // Formatting Settings
@@ -1851,84 +2037,189 @@
                 });
             }
 
-            // ===================== PREVIEW TAB =====================
+            // ===================== CLIENT PREVIEW (Preview button on each configuration) =====================
 
-            var previewData = null;
-            var previewExpanded = {};
+            // Per client type: API route, in-memory config list, and the function that copies
+            // the form's current (unsaved) values into that list.
+            var cfgPreviewTypes = {
+                email: { route: 'Email', list: function () { return emailConfigs; }, sync: updateEmailConfigFromUI },
+                discord: { route: 'Discord', list: function () { return discordConfigs; }, sync: updateDiscordConfigFromUI },
+                telegram: { route: 'Telegram', list: function () { return telegramConfigs; }, sync: updateTelegramConfigFromUI },
+                matrix: { route: 'Matrix', list: function () { return matrixConfigs; }, sync: updateMatrixConfigFromUI }
+            };
 
-            function previewGroupKey(group) {
+            // Id of the configuration currently shown in the preview pane, or null when closed.
+            var cfgPreviewId = null;
+
+            function showConfigPreview(type, id) {
+                var client = cfgPreviewTypes[type];
+                client.sync(id);
+                var config = client.list().find(function (c) { return c.Id === id; });
+                if (!config) return;
+
+                cfgPreviewId = id;
+                var frame = document.getElementById('CfgPreviewFrame');
+                document.getElementById('CfgPreviewTitle').textContent = 'Preview: ' + config.Name;
+                document.querySelector('#NewsletterConfigPage .content-primary').classList.add('cfg-preview-open');
+                document.getElementById('CfgPreviewPane').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                frame.srcdoc = '<p style="font-family: sans-serif">Loading&hellip;</p>';
+
+                // Send the current config; the server returns the HTML of the next newsletter
+                ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('Newsletters/ClientPreview/' + client.route),
+                    contentType: 'application/json',
+                    data: JSON.stringify(config),
+                    dataType: 'text'
+                }).then(function (html) {
+                    // Open links in a new tab instead of inside the preview
+                    frame.srcdoc = html.replace(/<head[^>]*>/i, '$&<base target="_blank">');
+                }).catch(function (error) {
+                    console.error('Error building client preview:', error);
+                    frame.srcdoc = '<p style="font-family: sans-serif">Could not build the preview. Check the Jellyfin logs.</p>';
+                });
+            }
+
+            function hideConfigPreview() {
+                cfgPreviewId = null;
+                document.querySelector('#NewsletterConfigPage .content-primary').classList.remove('cfg-preview-open');
+                document.getElementById('CfgPreviewFrame').srcdoc = '';
+            }
+
+            // Closes the pane when the configuration it is previewing is deleted.
+            function hideConfigPreviewFor(id) {
+                if (cfgPreviewId === id) hideConfigPreview();
+            }
+
+            // ===================== QUEUE TAB =====================
+
+            var queueData = null;
+            var queueExpanded = {};
+            var queueFilter = 'all';
+
+            var QUEUE_SECTIONS = [
+                { key: 'add', label: 'Added', color: '#2e7d32' },
+                { key: 'update', label: 'Updated', color: '#1565c0' },
+                { key: 'delete', label: 'Removed', color: '#c62828' }
+            ];
+
+            function queueGroupKey(group) {
                 return group.Title + ' ' + group.EventType;
             }
 
-            function loadPreview() {
-                var list = document.getElementById('PreviewList');
+            // Groups shown under the current filter.
+            function queueVisibleGroups() {
+                return ((queueData && queueData.Groups) || []).filter(function (g) {
+                    if (queueFilter === 'included') return g.ExcludedCount !== g.TotalCount;
+                    if (queueFilter === 'excluded') return g.ExcludedCount === g.TotalCount;
+                    return true;
+                });
+            }
+
+            // Groups shown in one event section (add/update/delete) under the current filter.
+            function queueSectionGroups(sectionKey) {
+                return queueVisibleGroups().filter(function (g) {
+                    return (g.EventType || 'add').toLowerCase() === sectionKey;
+                });
+            }
+
+            function setQueueFilter(filter) {
+                queueFilter = filter;
+                document.querySelectorAll('.queue-filter-btn').forEach(function (btn) {
+                    btn.classList.toggle('active', btn.getAttribute('data-queue-filter') === filter);
+                });
+                renderQueue();
+            }
+
+            function loadQueue() {
+                var list = document.getElementById('QueueList');
                 if (!list) return;
 
                 list.innerHTML = '<p class="no-configs-text">Loading&hellip;</p>';
 
                 ApiClient.getJSON(ApiClient.getUrl('Newsletters/Preview')).then(function (data) {
-                    previewData = data;
-                    renderPreview();
+                    queueData = data;
+                    renderQueue();
                 }).catch(function (error) {
-                    console.error('Error loading newsletter preview:', error);
-                    list.innerHTML = '<p class="no-configs-text">Could not load the preview. Check the Jellyfin logs.</p>';
+                    console.error('Error loading newsletter queue:', error);
+                    list.innerHTML = '<p class="no-configs-text">Could not load the queue. Check the Jellyfin logs.</p>';
                 });
             }
 
-            function renderPreview() {
-                var list = document.getElementById('PreviewList');
-                var summary = document.getElementById('PreviewSummary');
-                if (!list || !previewData) return;
+            function renderQueue() {
+                var list = document.getElementById('QueueList');
+                var summary = document.getElementById('QueueSummary');
+                if (!list || !queueData) return;
 
-                var groups = previewData.Groups || [];
-                var included = (previewData.TotalItems || 0) - (previewData.ExcludedItems || 0);
+                var allGroups = queueData.Groups || [];
+
+                // The newsletter shows one card per title, not one per episode/file, so the
+                // summary counts entries (titles) rather than the raw file/episode totals.
+                var excludedEntries = allGroups.filter(function (g) { return g.ExcludedCount === g.TotalCount; }).length;
+                var includedEntries = allGroups.length - excludedEntries;
 
                 if (summary) {
-                    var sent = previewData.LastPublishedDate
-                        ? new Date(previewData.LastPublishedDate).toLocaleString()
+                    var sent = queueData.LastPublishedDate
+                        ? new Date(queueData.LastPublishedDate).toLocaleString()
                         : 'never';
-                    summary.innerHTML = '<b>' + included + '</b> item(s) will be sent'
-                        + (previewData.ExcludedItems ? ', <b>' + previewData.ExcludedItems + '</b> excluded' : '')
+                    summary.innerHTML = '<b>' + includedEntries + '</b> '
+                        + (includedEntries === 1 ? 'entry' : 'entries') + ' will be sent'
+                        + (excludedEntries ? ', <b>' + excludedEntries + '</b> excluded' : '')
                         + '. Last newsletter sent: ' + escapeHtml(sent) + '.';
                 }
 
-                if (!groups.length) {
+                if (!allGroups.length) {
                     list.innerHTML = '<p class="no-configs-text">Nothing queued for the next newsletter.</p>';
                     return;
                 }
 
-                var EVENT_SECTIONS = [
-                    { key: 'add', label: 'Added', color: '#2e7d32' },
-                    { key: 'update', label: 'Updated', color: '#1565c0' },
-                    { key: 'delete', label: 'Removed', color: '#c62828' }
-                ];
+                if (!queueVisibleGroups().length) {
+                    list.innerHTML = '<p class="no-configs-text">Nothing matches this filter.</p>';
+                    return;
+                }
 
                 var html = '';
-                EVENT_SECTIONS.forEach(function (section) {
-                    var inSection = groups.filter(function (g) {
-                        return (g.EventType || 'add').toLowerCase() === section.key;
-                    });
+                QUEUE_SECTIONS.forEach(function (section) {
+                    var inSection = queueSectionGroups(section.key);
                     if (!inSection.length) return;
 
                     // Entries are what the newsletter actually shows - one card per title, so
                     // fully excluded titles are left out and excluded files are not counted. The
                     // file count only differs when a title covers several episodes, so it goes in
-                    // parentheses and is dropped when the two are equal.
-                    var entries = inSection.filter(function (g) { return g.ExcludedCount < g.TotalCount; }).length;
-                    var items = inSection.reduce(function (n, g) { return n + (g.TotalCount - g.ExcludedCount); }, 0);
+                    // parentheses and is dropped when the two are equal. The "Excluded" view lists
+                    // only fully excluded titles, so there it counts what is being left out
+                    // instead, which would otherwise always be zero.
+                    var countingExcluded = queueFilter === 'excluded';
+                    var entries = countingExcluded
+                        ? inSection.length
+                        : inSection.filter(function (g) { return g.ExcludedCount < g.TotalCount; }).length;
+                    var items = inSection.reduce(function (n, g) {
+                        return n + (countingExcluded ? g.ExcludedCount : g.TotalCount - g.ExcludedCount);
+                    }, 0);
                     var countLabel = entries + ' ' + (entries === 1 ? 'entry' : 'entries');
                     if (items !== entries) {
                         countLabel += ' (' + items + ' item' + (items === 1 ? '' : 's') + ')';
                     }
 
-                    html += '<div class="preview-section">';
-                    html += '  <div class="preview-section-header" style="color: ' + section.color
+                    var hasIncluded = inSection.some(function (g) { return g.ExcludedCount < g.TotalCount; });
+                    var hasExcluded = inSection.some(function (g) { return g.ExcludedCount > 0; });
+
+                    html += '<div class="queue-section">';
+                    html += '  <div class="queue-section-header" style="color: ' + section.color
                         + '; border-bottom-color: ' + section.color + ';">'
-                        + escapeHtml(section.label) + ' <span class="preview-section-count">'
-                        + escapeHtml(countLabel) + '</span></div>';
+                        + '<span>' + escapeHtml(section.label) + '</span><span class="queue-section-count">'
+                        + escapeHtml(countLabel) + '</span>';
+                    html += '<span class="queue-section-actions">';
+                    if (hasExcluded) {
+                        html += '<button type="button" class="config-action-btn test-btn" onclick="setQueueSectionExcluded(\'' + section.key + '\', false)">Restore all</button>';
+                    }
+                    if (hasIncluded) {
+                        html += '<button type="button" class="config-action-btn delete-btn" onclick="setQueueSectionExcluded(\'' + section.key + '\', true)">Exclude all</button>';
+                    }
+                    html += '</span></div>';
 
                     inSection.forEach(function (group) {
-                        html += renderPreviewGroup(group);
+                        html += renderQueueGroup(group);
                     });
 
                     html += '</div>';
@@ -1937,13 +2228,13 @@
                 list.innerHTML = html;
             }
 
-            function renderPreviewGroup(group) {
-                var key = previewGroupKey(group);
+            function renderQueueGroup(group) {
+                var key = queueGroupKey(group);
                 var allExcluded = group.ExcludedCount === group.TotalCount;
                 var expandable = group.TotalCount > 1;
-                var classes = 'preview-group' + (previewExpanded[key] ? ' expanded' : '')
-                    + (allExcluded ? ' preview-excluded' : '')
-                    + (expandable ? ' preview-expandable' : '');
+                var classes = 'queue-group' + (queueExpanded[key] ? ' expanded' : '')
+                    + (allExcluded ? ' queue-excluded' : '')
+                    + (expandable ? ' queue-expandable' : '');
 
                 var meta = [];
                 if (group.SeasonSummary) meta.push(group.SeasonSummary);
@@ -1953,31 +2244,31 @@
                     meta.push(group.ExcludedCount + ' of ' + group.TotalCount + ' excluded');
                 }
 
-                var html = '<div class="' + classes + '" data-preview-key="' + escapeHtml(key) + '">';
-                html += '  <div class="preview-group-header" onclick="togglePreviewGroup(this)">';
+                var html = '<div class="' + classes + '" data-queue-key="' + escapeHtml(key) + '">';
+                html += '  <div class="queue-group-header" onclick="toggleQueueGroup(this)">';
                 html += '    <span class="expand-icon">' + (expandable ? '&#9656;' : '&nbsp;') + '</span>';
-                html += '    <span class="preview-title">' + escapeHtml(group.Title) + '</span>';
-                html += '    <span class="preview-meta">' + escapeHtml(meta.join(' \u00b7 ')) + '</span>';
+                html += '    <span class="queue-title">' + escapeHtml(group.Title) + '</span>';
+                html += '    <span class="queue-meta">' + escapeHtml(meta.join(' \u00b7 ')) + '</span>';
                 html += allExcluded
-                    ? '    <button type="button" class="config-action-btn test-btn" onclick="event.stopPropagation(); setPreviewGroupExcluded(this, false)">Restore</button>'
-                    : '    <button type="button" class="config-action-btn delete-btn" onclick="event.stopPropagation(); setPreviewGroupExcluded(this, true)">Remove</button>';
+                    ? '    <button type="button" class="config-action-btn test-btn" onclick="event.stopPropagation(); setQueueGroupExcluded(this, false)">Restore</button>'
+                    : '    <button type="button" class="config-action-btn delete-btn" onclick="event.stopPropagation(); setQueueGroupExcluded(this, true)">Exclude</button>';
                 html += '  </div>';
 
                 if (expandable) {
-                    html += '  <div class="preview-episodes">';
+                    html += '  <div class="queue-episodes">';
                     group.Items.forEach(function (item) {
                         var isEpisode = group.Type !== 'Movie' && item.Season >= 0 && item.Episode >= 0;
                         var label = isEpisode
                             ? 'S' + ('0' + item.Season).slice(-2) + 'E' + ('0' + item.Episode).slice(-2)
                             : item.Filename.split(/[\\/]/).pop();
 
-                        html += '<div class="preview-episode' + (item.Excluded ? ' preview-excluded' : '') + '"'
-                            + ' data-preview-file="' + escapeHtml(item.Filename) + '">';
-                        html += '  <span class="preview-episode-label" title="' + escapeHtml(item.Filename) + '">'
+                        html += '<div class="queue-episode' + (item.Excluded ? ' queue-excluded' : '') + '"'
+                            + ' data-queue-file="' + escapeHtml(item.Filename) + '">';
+                        html += '  <span class="queue-episode-label" title="' + escapeHtml(item.Filename) + '">'
                             + escapeHtml(label) + '</span>';
                         html += item.Excluded
-                            ? '  <button type="button" class="config-action-btn test-btn" onclick="setPreviewItemExcluded(this, false)">Restore</button>'
-                            : '  <button type="button" class="config-action-btn delete-btn" onclick="setPreviewItemExcluded(this, true)">Remove</button>';
+                            ? '  <button type="button" class="config-action-btn test-btn" onclick="setQueueItemExcluded(this, false)">Restore</button>'
+                            : '  <button type="button" class="config-action-btn delete-btn" onclick="setQueueItemExcluded(this, true)">Exclude</button>';
                         html += '</div>';
                     });
                     html += '  </div>';
@@ -1987,17 +2278,72 @@
                 return html;
             }
 
-            function togglePreviewGroup(headerEl) {
-                var groupEl = headerEl.closest('.preview-group');
-                if (!groupEl || !groupEl.querySelector('.preview-episodes')) return;
+            function toggleQueueGroup(headerEl) {
+                var groupEl = headerEl.closest('.queue-group');
+                if (!groupEl || !groupEl.querySelector('.queue-episodes')) return;
 
-                var key = groupEl.getAttribute('data-preview-key');
-                previewExpanded[key] = !previewExpanded[key];
+                var key = groupEl.getAttribute('data-queue-key');
+                queueExpanded[key] = !queueExpanded[key];
                 groupEl.classList.toggle('expanded');
             }
 
-            function postPreviewChange(filenames, excluded) {
-                if (!filenames.length) return;
+            // Mirrors SeasonSummary.Format on the server: excluded items are left out so the
+            // summary describes what will be sent, falling back to the full set when everything
+            // is excluded. Recomputed locally because nothing re-fetches after an exclude/restore.
+            function buildSeasonSummary(group) {
+                if ((group.Type || '').toLowerCase() === 'movie') return '';
+
+                var items = group.Items.filter(function (i) { return !i.Excluded; });
+                if (!items.length) items = group.Items;
+
+                var seasons = {};
+                items.forEach(function (item) {
+                    if (item.Season < 0) return;
+                    if (!seasons[item.Season]) seasons[item.Season] = {};
+                    if (item.Episode >= 0) seasons[item.Season][item.Episode] = true;
+                });
+
+                function byNumber(a, b) { return a - b; }
+
+                return Object.keys(seasons).map(Number).sort(byNumber).map(function (season) {
+                    var episodes = Object.keys(seasons[season]).map(Number).sort(byNumber);
+                    if (!episodes.length) return 'S' + season;
+
+                    var runs = [];
+                    var start = episodes[0];
+                    var previous = start;
+                    for (var i = 1; i <= episodes.length; i++) {
+                        if (i < episodes.length && episodes[i] === previous + 1) {
+                            previous = episodes[i];
+                            continue;
+                        }
+                        runs.push(start === previous ? String(start) : start + '-' + previous);
+                        if (i < episodes.length) start = previous = episodes[i];
+                    }
+
+                    return 'S' + season + ' E' + runs.join(', ');
+                }).join(', ');
+            }
+
+            function applyLocalQueueChange(filenames, excluded) {
+                var fileSet = {};
+                filenames.forEach(function (f) { fileSet[f] = true; });
+
+                (queueData.Groups || []).forEach(function (group) {
+                    group.Items.forEach(function (item) {
+                        if (fileSet[item.Filename]) item.Excluded = excluded;
+                    });
+                    group.ExcludedCount = group.Items.filter(function (i) { return i.Excluded; }).length;
+                    group.SeasonSummary = buildSeasonSummary(group);
+                });
+            }
+
+            function postQueueChange(filenames, excluded) {
+                if (!filenames.length || !queueData) return;
+
+                var previousSnapshot = JSON.parse(JSON.stringify(queueData));
+                applyLocalQueueChange(filenames, excluded);
+                renderQueue();
 
                 var url = ApiClient.getUrl('Newsletters/Preview/' + (excluded ? 'Exclude' : 'Include'));
                 ApiClient.ajax({
@@ -2005,33 +2351,63 @@
                     url: url,
                     contentType: 'application/json',
                     data: JSON.stringify({ Filenames: filenames })
-                }).then(function () {
-                    loadPreview();
                 }).catch(function (error) {
-                    console.error('Error updating newsletter preview:', error);
-                    alert('Could not update the newsletter preview. Check the Jellyfin logs.');
-                    loadPreview();
+                    console.error('Error updating newsletter queue:', error);
+                    alert('Could not update the newsletter queue. Check the Jellyfin logs.');
+                    queueData = previousSnapshot;
+                    renderQueue();
                 });
             }
 
-            function setPreviewGroupExcluded(buttonEl, excluded) {
-                var groupEl = buttonEl.closest('.preview-group');
-                if (!groupEl || !previewData) return;
+            function setQueueGroupExcluded(buttonEl, excluded) {
+                var groupEl = buttonEl.closest('.queue-group');
+                if (!groupEl || !queueData) return;
 
-                var key = groupEl.getAttribute('data-preview-key');
-                var group = (previewData.Groups || []).filter(function (g) {
-                    return previewGroupKey(g) === key;
+                var key = groupEl.getAttribute('data-queue-key');
+                var group = (queueData.Groups || []).filter(function (g) {
+                    return queueGroupKey(g) === key;
                 })[0];
                 if (!group) return;
 
-                postPreviewChange(group.Items.map(function (i) { return i.Filename; }), excluded);
+                postQueueChange(group.Items.map(function (i) { return i.Filename; }), excluded);
             }
 
-            function setPreviewItemExcluded(buttonEl, excluded) {
-                var episodeEl = buttonEl.closest('.preview-episode');
+            // Bulk version of the per-title buttons, for clearing out a large queue (for example
+            // after a server migration re-queues the whole library). Acts on what the section
+            // currently shows, so it respects the active filter.
+            function setQueueSectionExcluded(sectionKey, excluded) {
+                if (!queueData) return;
+
+                var section = QUEUE_SECTIONS.filter(function (s) { return s.key === sectionKey; })[0];
+                var groups = queueSectionGroups(sectionKey);
+                var filenames = [];
+                var entries = 0;
+                groups.forEach(function (group) {
+                    var matching = group.Items.filter(function (i) { return !!i.Excluded !== excluded; });
+                    if (!matching.length) return;
+                    entries++;
+                    matching.forEach(function (i) { filenames.push(i.Filename); });
+                });
+                if (!filenames.length) return;
+
+                var what = entries + ' ' + (entries === 1 ? 'entry' : 'entries')
+                    + (filenames.length !== entries
+                        ? ' (' + filenames.length + ' item' + (filenames.length === 1 ? '' : 's') + ')'
+                        : '');
+                var message = excluded
+                    ? 'Exclude ' + what + ' in "' + section.label + '" from the next newsletter?\n\n'
+                        + 'Nothing is deleted from your library, and you can restore them until the newsletter sends.'
+                    : 'Restore ' + what + ' in "' + section.label + '" to the next newsletter?';
+                if (!confirm(message)) return;
+
+                postQueueChange(filenames, excluded);
+            }
+
+            function setQueueItemExcluded(buttonEl, excluded) {
+                var episodeEl = buttonEl.closest('.queue-episode');
                 if (!episodeEl) return;
 
-                postPreviewChange([episodeEl.getAttribute('data-preview-file')], excluded);
+                postQueueChange([episodeEl.getAttribute('data-queue-file')], excluded);
             }
 
             function loadConfig() {
@@ -2061,16 +2437,11 @@
                     });
 
                     // Specific Mappings
-                    var hostingEl = document.querySelector('#HostingSelector');
-                    if (hostingEl && config.PosterType) hostingEl.value = config.PosterType;
-
                     var featuredEmojiEl = document.querySelector('#FeaturedEmoji');
                     if (featuredEmojiEl) featuredEmojiEl.value = config.FeaturedEmoji || '\u2B50';
 
                     var ratingEl = document.querySelector('#CommunityRatingDecimalPlaces');
                     if (ratingEl) ratingEl.value = config.CommunityRatingDecimalPlaces !== undefined ? config.CommunityRatingDecimalPlaces : 1;
-
-                    updateMaxEmailSizeVisibility();
 
                     // Load Upcoming Days Ahead
                     var daysAheadEl = document.querySelector('#UpcomingDaysAhead');
@@ -2092,7 +2463,7 @@
                         renderEmailConfigs();
                         renderRadarrConfigs();
                         renderSonarrConfigs();
-                        loadPreview();
+                        loadQueue();
                         loadFeatured(config.FeaturedItemIds || []);
                         Dashboard.hideLoadingMsg();
                     });
@@ -2112,11 +2483,6 @@
 
                     e.preventDefault();
                     return false;
-                });
-
-            document.querySelector('#HostingSelector')
-                .addEventListener('change', function () {
-                    updateMaxEmailSizeVisibility();
                 });
         </script>
     </div>
