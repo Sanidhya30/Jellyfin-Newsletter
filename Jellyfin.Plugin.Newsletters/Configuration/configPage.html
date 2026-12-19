@@ -1630,8 +1630,8 @@
                     html += '    </div>';
                     html += '    <div class="inputContainer">';
                     html += '      <label class="inputLabel inputLabelUnfocused">From Name:</label>';
-                    html += '      <input id="email-from-name-' + config.Id + '" type="text" is="emby-input" value="' + (config.FromName || 'Jellyfin') + '" onchange="updateEmailConfigFromUI(\'' + config.Id + '\')" />';
-                    html += '      <div class="fieldDescription">The name recipients will see as the sender.</div>';
+                    html += '      <input id="email-from-name-' + config.Id + '" type="text" is="emby-input" value="' + escapeHtml(config.FromName) + '" onchange="updateEmailConfigFromUI(\'' + config.Id + '\')" />';
+                    html += '      <div class="fieldDescription">The name recipients will see as the sender. Leave empty to show the From Address instead.</div>';
                     html += '    </div>';
                     html += '    <div class="inputContainer">';
                     html += '      <label class="inputLabel inputLabelUnfocused">Subject:</label>';

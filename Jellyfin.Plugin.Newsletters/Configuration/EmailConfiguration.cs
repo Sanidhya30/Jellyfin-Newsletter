@@ -61,10 +61,11 @@ public class EmailConfiguration : ITemplatedConfiguration
     public string FromAddr { get; set; } = "JellyfinNewsletter@donotreply.com";
 
     /// <summary>
-    /// Gets or sets the display name shown to email recipients.
+    /// Gets or sets the sender name shown to email recipients.
+    /// If empty, the From address is shown instead.
     /// </summary>
-    public string FromName { get; set; } = "Jellyfin";
-    
+    public string FromName { get; set; } = string.Empty;
+
     /// <summary>
     /// Gets or sets the email subject.
     /// </summary>
