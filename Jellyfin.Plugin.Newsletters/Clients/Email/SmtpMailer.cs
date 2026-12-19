@@ -9,6 +9,7 @@ using Jellyfin.Plugin.Newsletters.Configuration;
 using Jellyfin.Plugin.Newsletters.Integrations;
 using Jellyfin.Plugin.Newsletters.Shared.Database;
 using Jellyfin.Plugin.Newsletters.Shared.Entities;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MediaBrowser.Common.Api;
