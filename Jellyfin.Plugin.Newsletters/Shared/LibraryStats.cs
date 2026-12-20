@@ -189,6 +189,9 @@ public static class LibraryStats
             Recursive = true,
             // Excludes episodes Jellyfin knows about but has no file for (missing/unaired).
             IsVirtualItem = false,
+            // Must be explicit: for a query without a user, Jellyfin 12 otherwise counts each
+            // collection as one item, even when grouping into collections is turned off.
+            CollapseBoxSetItems = false,
             Limit = 0,
             EnableTotalRecordCount = true
         };
