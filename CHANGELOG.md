@@ -1,3 +1,13 @@
+# 2.3.0.0
+
+- **Feature**: Poster Type is now set per client instead of once for the whole plugin, so for example Email can use TMDB links while Discord sends local posters. Maximum Email Size moved to the Email client along with it. Existing clients keep the values that were set on the General tab
+- **Feature**: Added a **From Name** setting to the Email client, which sets the sender name recipients see. Leave it empty to show the From Address as before
+- **Bug Fix**: Library counts now include every title that belongs to a collection. On Jellyfin 12 a whole collection was counted as a single item, so the totals were too low. If you use collections, the first newsletter after updating may show a one-time jump in the "since last newsletter" change
+- **Bug Fix**: A series' last season is no longer left out of the newsletter when it is listed after another season and only has a single episode queued
+- **Bug Fix**: Telegram now falls back to the poster URL when a local poster cannot be resized, instead of sending the message without an image
+- **Maintenance**: Posters are now resized with the SkiaSharp library that ships with Jellyfin, replacing SixLabors.ImageSharp. If it cannot be used on a server, posters are sent as URLs instead. Building the plugin no longer needs a SixLabors license
+- **Maintenance**: Updated MailKit from 4.18.2 to 5.1.1 and StyleCop.Analyzers from 1.2.0-beta.556 to 1.3.180
+
 # 2.2.0.0
 
 - **Feature**: Added **Exclude all** and **Restore all** buttons to each section (Added, Updated, Removed) of the queue, so a whole section can be left out of or brought back into the next newsletter in one click

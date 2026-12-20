@@ -2,7 +2,7 @@
 name: "Newsletters"
 guid: "60f478ab-2dd6-4ea0-af10-04d033f75979"
 imageUrl: "https://raw.githubusercontent.com/Sanidhya30/Jellyfin-Newsletter/master/images/logo.png"
-version: "2.2.0.0"
+version: "2.3.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Send newsletters for recently added/deleted/updated/upcoming media"
@@ -15,8 +15,11 @@ artifacts:
   - "MailKit.dll"
   - "MimeKit.Core.dll"
 changelog: |
-  - Feature: Added Exclude all and Restore all buttons to each section of the queue, to clear or bring back a whole section in one click.
-  - Feature: Renamed the Preview tab to Queue, so it is not confused with the per-client Preview button.
-  - Bug Fix: A queued item that is re-identified in Jellyfin now gets the poster of its new match instead of keeping the old one.
-  - Maintenance: Updated MailKit from 4.18.1 to 4.18.2 and SixLabors.ImageSharp from 4.1.2 to 4.1.3.
+  - Feature: Poster Type is now set per client, and Maximum Email Size per Email client. Existing clients keep their current values.
+  - Feature: Added a From Name setting to the Email client, to choose the sender name recipients see.
+  - Bug Fix: Library counts now include every title in a collection instead of counting the collection as one item. The first newsletter after updating may show a one-time jump in the change since the last one.
+  - Bug Fix: A series' last season is no longer left out when it follows another season and only has a single episode queued.
+  - Bug Fix: Telegram now falls back to the poster URL when a local poster cannot be resized.
+  - Maintenance: Posters are now resized with the SkiaSharp library that ships with Jellyfin, replacing SixLabors.ImageSharp.
+  - Maintenance: Updated MailKit from 4.18.2 to 5.1.1.
   - FULL CHANGELOG: https://raw.githubusercontent.com/Sanidhya30/Jellyfin-Newsletter/master/CHANGELOG.md
